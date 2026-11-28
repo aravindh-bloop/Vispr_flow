@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { VERSION, config, engines, missingKeyWarnings } from './config.js';
 import { db } from './db.js';
 import { log } from './log.js';
-import { localModelStatus } from './stt/local-whisper.js';
+import { transcribeRouter } from './routes/transcribe.js';
+import { localModelStatus, warmUp } from './stt/local-whisper.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = process.env.CLIENT_DIST ?? path.resolve(here, '../../client/dist');
@@ -23,6 +24,8 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.use('/api', transcribeRouter);
+
 app.use('/api', (_req, res) => {
   res.status(404).json({ ok: false, error: 'not_found' });
 });
@@ -37,7 +40,8 @@ if (fs.existsSync(clientDist)) {
   );
 }
 
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: Error & { code?: string }, _req: Request, res: Response, _next: NextFunction) => {
+  if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ ok: false, error: 'audio_too_large' });
   log.error('unhandled', { message: err.message });
   res.status(500).json({ ok: false, error: 'internal_error' });
 });
@@ -45,4 +49,5 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 app.listen(config.port, () => {
   log.info('server_listening', { port: config.port, version: VERSION, engines, localStt: localModelStatus() });
   for (const w of missingKeyWarnings()) log.warn('engine_fallback', { detail: w });
+  warmUp();
 });

@@ -27,8 +27,8 @@ export const config = {
   modelsDir: str('MODELS_DIR') ?? '/models',
   whisperModel: str('WHISPER_MODEL') ?? 'Xenova/whisper-base',
   wisprApiKey: str('WISPR_API_KEY'),
-  // Verified against https://api-docs.wisprflow.ai/ in Phase 1.
-  wisprApiUrl: str('WISPR_API_URL') ?? 'https://api.wisprflow.ai',
+  // REST endpoint per https://api-docs.wisprflow.ai/rest_api_transcribe (Bearer auth).
+  wisprApiUrl: str('WISPR_API_URL') ?? 'https://platform-api.wisprflow.ai/api/v1/dash/api',
   llmProvider: provider(),
   geminiApiKey: str('GEMINI_API_KEY'),
   openaiApiKey: str('OPENAI_API_KEY'),
