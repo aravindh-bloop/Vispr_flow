@@ -75,6 +75,31 @@ CREATE TABLE IF NOT EXISTS alerts (
   status TEXT NOT NULL CHECK (status IN ('sent','cancelled','simulated')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Phase 2B: contextual bandit (Thompson sampling). context_key "*" is the phrase's global arm.
+CREATE TABLE IF NOT EXISTS bandit_arms (
+  profile_id INTEGER NOT NULL,
+  phrase_id INTEGER NOT NULL REFERENCES phrases(id) ON DELETE CASCADE,
+  context_key TEXT NOT NULL,
+  alpha REAL NOT NULL DEFAULT 1.0,
+  beta REAL NOT NULL DEFAULT 1.0,
+  pulls INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (profile_id, phrase_id, context_key)
+);
+
+CREATE TABLE IF NOT EXISTS bandit_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id INTEGER,
+  utterance_id INTEGER REFERENCES utterances(id) ON DELETE CASCADE,
+  phrase_id INTEGER,
+  context_key TEXT,
+  sampled_theta REAL,
+  rank_shown INTEGER,
+  reward REAL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_bandit_events_utt ON bandit_events(utterance_id);
 `;
 
 /** Use DATA_DIR if writable, otherwise fall back to ./data so local dev never crashes. */
