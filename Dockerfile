@@ -8,6 +8,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json client/
 COPY server/package.json server/
+# CPU-only inference: skip onnxruntime-node's optional CUDA binary download.
+ENV npm_config_onnxruntime_node_install_cuda=skip ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 RUN npm ci
 
 # Model download is its own layer so code changes don't re-download it.
