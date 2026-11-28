@@ -6,6 +6,7 @@ import { VERSION, config, engines, missingKeyWarnings } from './config.js';
 import { db } from './db.js';
 import { log } from './log.js';
 import { transcribeRouter } from './routes/transcribe.js';
+import { understandRouter } from './routes/understand.js';
 import { localModelStatus, warmUp } from './stt/local-whisper.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -25,6 +26,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api', transcribeRouter);
+app.use('/api', understandRouter);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ ok: false, error: 'not_found' });

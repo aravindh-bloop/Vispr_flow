@@ -16,6 +16,16 @@ function str(name: string): string | undefined {
   return v;
 }
 
+function validTimezone(tz: string | undefined): string | undefined {
+  if (!tz) return undefined;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return tz;
+  } catch {
+    return undefined;
+  }
+}
+
 function provider(): LlmProvider {
   const v = (str('LLM_PROVIDER') ?? 'none').toLowerCase();
   return v === 'gemini' || v === 'openai' ? v : 'none';
@@ -33,6 +43,8 @@ export const config = {
   geminiApiKey: str('GEMINI_API_KEY'),
   openaiApiKey: str('OPENAI_API_KEY'),
   sarvamApiKey: str('SARVAM_API_KEY'),
+  /** Used for time-of-day context when the client doesn't send its local time. */
+  timezone: validTimezone(str('APP_TIMEZONE')) ?? 'Asia/Kolkata',
 } as const;
 
 function llmReady(): boolean {

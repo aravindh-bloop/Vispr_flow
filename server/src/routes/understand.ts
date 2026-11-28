@@ -1,0 +1,79 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { WavError } from '../audio/wav.js';
+import type { Outcome } from '../decoder/types.js';
+import { applyFeedback, FeedbackError } from '../learning.js';
+import { log } from '../log.js';
+import { arms, localMinutes, repo } from '../services.js';
+import { buildSttContext } from '../stt/context.js';
+import { transcribe } from '../stt/index.js';
+import { SttError } from '../stt/types.js';
+import { understandText, UnknownProfileError } from '../understand.js';
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
+const OUTCOMES: Outcome[] = ['spoken_auto', 'confirmed', 'picked', 'rejected', 'retry', 'emergency'];
+
+export const understandRouter = Router();
+
+/**
+ * POST /api/understand — multipart: `audio` (16 kHz WAV) or `text` (already-transcribed, for tiles/tests),
+ * optional `profileId` (defaults to the first profile), `sessionId`, `localTime` ("HH:MM", speaker's clock).
+ */
+understandRouter.post('/understand', upload.single('audio'), async (req, res, next) => {
+  const profileId = Number(req.body.profileId) || repo.defaultProfileId();
+  if (!profileId) return res.status(400).json({ ok: false, error: 'no_profile' });
+  const sessionId = typeof req.body.sessionId === 'string' && req.body.sessionId ? req.body.sessionId : undefined;
+  const typed = typeof req.body.text === 'string' ? req.body.text : undefined;
+  if (!req.file && typed === undefined) return res.status(400).json({ ok: false, error: 'missing_audio_or_text' });
+
+  try {
+    let heardText = typed ?? '';
+    let sttEngine = 'typed';
+    let sttMs = 0;
+    if (req.file) {
+      const stt = await transcribe(new Uint8Array(req.file.buffer), buildSttContext(profileId, sessionId));
+      heardText = stt.text;
+      sttEngine = stt.engine;
+      sttMs = stt.ms;
+    }
+    const r = understandText({ repo, arms }, { profileId, heardText, sessionId, localMinutes: localMinutes(req.body.localTime), sttEngine });
+    log.info('understand', {
+      utteranceId: r.utteranceId, sttEngine, sttMs, decoder: r.decoderEngine, decodeMs: r.decodeMs,
+      route: r.route, top: r.candidates[0]?.meaningEn, confidence: r.candidates[0]?.confidence, emergency: r.emergency,
+      contextKey: r.bandit?.contextKey,
+    });
+    res.json({ ok: true, ...r, sttEngine, sttMs });
+  } catch (err) {
+    if (err instanceof UnknownProfileError) return res.status(404).json({ ok: false, error: 'unknown_profile', detail: err.message });
+    if (err instanceof WavError) return res.status(400).json({ ok: false, error: 'bad_audio', detail: err.message });
+    if (err instanceof SttError) {
+      // STT failed entirely (e.g. no local model): the UI routes to tiles.
+      return res.status(err.code === 'timeout' ? 504 : 503).json({ ok: false, error: err.code, detail: err.message, route: 'retry' });
+    }
+    next(err);
+  }
+});
+
+/** POST /api/feedback { utteranceId, phraseId | null, outcome, correctedText? } */
+understandRouter.post('/feedback', (req, res, next) => {
+  const { utteranceId, phraseId, outcome, correctedText } = (req.body ?? {}) as Record<string, unknown>;
+  if (!Number.isInteger(utteranceId) || !OUTCOMES.includes(outcome as Outcome)) {
+    return res.status(400).json({ ok: false, error: 'bad_request', detail: `need integer utteranceId and outcome in ${OUTCOMES.join('|')}` });
+  }
+  try {
+    const r = applyFeedback(
+      { repo, arms },
+      {
+        utteranceId: utteranceId as number,
+        phraseId: Number.isInteger(phraseId) ? (phraseId as number) : null,
+        outcome: outcome as Outcome,
+        correctedText: typeof correctedText === 'string' ? correctedText : undefined,
+      },
+    );
+    log.info('feedback', { utteranceId, outcome, phraseId: r.phraseId, reward: r.reward, learned: r.learned });
+    res.json(r);
+  } catch (err) {
+    if (err instanceof FeedbackError) return res.status(err.status).json({ ok: false, error: 'bad_feedback', detail: err.message });
+    next(err);
+  }
+});
