@@ -7,7 +7,7 @@ function describe(h: Health): { text: string; tone: 'local' | 'cloud' | 'mixed' 
     Boolean,
   ) as string[];
   if (cloud.length === 0) {
-    const model = h.localStt === 'ready' ? '' : ' Speech model unavailable — use the tiles.';
+    const model = h.localStt === 'unavailable' ? ' Speech model unavailable — use the tiles.' : '';
     return { text: `Running local engine (private, offline). Add a key for higher accuracy.${model}`, tone: 'local' };
   }
   return { text: `${cloud.join(' + ')} active`, tone: cloud.length === 3 ? 'cloud' : 'mixed' };
