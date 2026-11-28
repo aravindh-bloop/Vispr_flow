@@ -1,8 +1,11 @@
 import { BigButton } from './components/BigButton';
 import { EngineBanner } from './components/EngineBanner';
 import { t, type Lang } from './i18n';
+import DevStt from './screens/DevStt';
 
 export default function App() {
+  if (window.location.pathname === '/dev/stt') return <DevStt />;
+
   const lang: Lang = 'ta'; // replaced by the speaker profile in Phase 3
   const [native, english] = t('speak', lang);
 
