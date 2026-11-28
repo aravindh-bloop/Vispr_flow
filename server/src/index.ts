@@ -1,0 +1,48 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { VERSION, config, engines, missingKeyWarnings } from './config.js';
+import { db } from './db.js';
+import { log } from './log.js';
+import { localModelStatus } from './stt/local-whisper.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const clientDist = process.env.CLIENT_DIST ?? path.resolve(here, '../../client/dist');
+
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    version: VERSION,
+    engines,
+    localStt: localModelStatus(),
+    db: db.open ? 'ready' : 'closed',
+  });
+});
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({ ok: false, error: 'not_found' });
+});
+
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
+  app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
+} else {
+  log.warn('client_dist_missing', { clientDist });
+  app.get('/', (_req, res) =>
+    res.type('text').send('Vispr Flow server is running. Build the client (npm run build) to see the app.'),
+  );
+}
+
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  log.error('unhandled', { message: err.message });
+  res.status(500).json({ ok: false, error: 'internal_error' });
+});
+
+app.listen(config.port, () => {
+  log.info('server_listening', { port: config.port, version: VERSION, engines, localStt: localModelStatus() });
+  for (const w of missingKeyWarnings()) log.warn('engine_fallback', { detail: w });
+});

@@ -1,0 +1,41 @@
+# ---------- Stage 1: install, build, pre-download the Whisper model ----------
+FROM node:20-slim AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY client/package.json client/
+COPY server/package.json server/
+RUN npm ci
+
+# Model download is its own layer so code changes don't re-download it.
+# Failure is tolerated: the app still boots and reports local STT as "unavailable".
+ENV MODELS_DIR=/models WHISPER_MODEL=Xenova/whisper-base
+COPY server/scripts server/scripts
+RUN mkdir -p /models \
+ && (npm run fetch-model -w server \
+     || echo "WARN: Whisper model download failed; local STT will report 'unavailable'")
+
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+# ---------- Stage 2: slim runtime ----------
+FROM node:20-slim
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000 DATA_DIR=/data MODELS_DIR=/models WHISPER_MODEL=Xenova/whisper-base
+
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/server/package.json server/
+COPY --from=build /app/server/dist server/dist
+COPY --from=build /app/client/dist client/dist
+COPY --from=build /models /models
+
+RUN mkdir -p /data
+VOLUME ["/data"]
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+  CMD node -e "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "server/dist/index.js"]

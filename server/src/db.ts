@@ -1,0 +1,105 @@
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+import { log } from './log.js';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS profiles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  family_json TEXT NOT NULL DEFAULT '[]',
+  languages_json TEXT NOT NULL DEFAULT '["en"]',
+  reply_lang TEXT NOT NULL DEFAULT 'en',
+  region TEXT,
+  routine_json TEXT NOT NULL DEFAULT '[]',
+  caregiver_name TEXT,
+  caregiver_phone TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS phrases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  meaning_en TEXT NOT NULL,
+  text_native TEXT,
+  lang TEXT NOT NULL DEFAULT 'en',
+  category TEXT,
+  icon TEXT,
+  is_emergency INTEGER NOT NULL DEFAULT 0,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  weight REAL NOT NULL DEFAULT 1.0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_phrases_profile ON phrases(profile_id);
+
+CREATE TABLE IF NOT EXISTS variants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  phrase_id INTEGER NOT NULL REFERENCES phrases(id) ON DELETE CASCADE,
+  heard_text TEXT NOT NULL,
+  phonetic TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'seed',
+  confirmed_count INTEGER NOT NULL DEFAULT 0,
+  rejected_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_variants_phrase ON variants(phrase_id);
+
+CREATE TABLE IF NOT EXISTS utterances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  heard_text TEXT,
+  engine_stt TEXT,
+  engine_decoder TEXT,
+  top_phrase_id INTEGER REFERENCES phrases(id) ON DELETE SET NULL,
+  confidence REAL,
+  outcome TEXT CHECK (outcome IN ('spoken_auto','confirmed','picked','rejected','retry','emergency')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_utterances_profile ON utterances(profile_id, created_at);
+
+CREATE TABLE IF NOT EXISTS conversation_turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('speaker','listener')),
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_turns_session ON conversation_turns(session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  phrase_text TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('sent','cancelled','simulated')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`;
+
+/** Use DATA_DIR if writable, otherwise fall back to ./data so local dev never crashes. */
+function resolveDataDir(): string {
+  for (const dir of [config.dataDir, path.resolve('data')]) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.accessSync(dir, fs.constants.W_OK);
+      return dir;
+    } catch {
+      log.warn('data_dir_unwritable', { dir });
+    }
+  }
+  return ':memory:';
+}
+
+function open(): Database.Database {
+  const dir = resolveDataDir();
+  const file = dir === ':memory:' ? ':memory:' : path.join(dir, 'vispr.db');
+  const db = new Database(file);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.exec(SCHEMA);
+  log.info('db_ready', { file });
+  return db;
+}
+
+export const db = open();

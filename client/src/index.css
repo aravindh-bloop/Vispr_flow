@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0b0f14;
+  --color-panel: #151b23;
+  --color-paper: #f5f7fa;
+  --color-accent: #ffd23f;
+  --color-ok: #3ddc97;
+  --color-warn: #ff9f1c;
+  --color-danger: #ff4d4d;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: system-ui, "Noto Sans", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif;
+  font-size: 28px; /* accessibility floor: text >= 28px */
+  line-height: 1.35;
+}
+button:focus-visible { outline: 4px solid var(--color-accent); outline-offset: 4px; }
