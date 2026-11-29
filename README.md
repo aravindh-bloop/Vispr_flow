@@ -37,7 +37,15 @@ Then open http://localhost:3000.
    internet the banner says *"Offline — tiles and SOS still work"*: tiles speak with the on-device voice, SOS
    builds the WhatsApp message on the phone, and tile taps and alerts are queued and synced when the connection
    returns.
-6. It learns from every ✓, card and tile. Say the same thing again later and it shows
+6. **Conversation (doctor visit):** "Speaker talks" runs the full speak flow; "Reply" transcribes the listener and
+   shows it large, reading it aloud slowly for the speaker (translated into the speaker's language when an AI decoder
+   key is set; shown as heard otherwise). Every turn is saved and given to Wispr Flow / the AI decoder as context,
+   and a listener's question boosts yes/no answers. Share the transcript with one tap.
+   **Call mode:** put a phone call on speaker; Vispr Flow speaks for you and captions what the other person says.
+7. **Progress:** *understood on the first try today* (auto-spoken and kept, ✓, or the first card picked ÷ all spoken
+   attempts; tiles excluded), a 14-day trend, the learning curve (rolling 20 attempts), speech forms learned, the
+   phrases misunderstood most (with what was heard) and a CSV export for a speech therapist.
+8. It learns from every ✓, card and tile. Say the same thing again later and it shows
    *"Understood faster than last time: 28% → 82%"*.
 
 ## How Vispr Flow understands (keyless)

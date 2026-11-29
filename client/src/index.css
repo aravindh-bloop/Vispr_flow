@@ -8,7 +8,8 @@
   --color-ok: #3ddc97;
   --color-warn: #ff9f1c;
   --color-danger: #ff4d4d;
-  --color-sos: #b3001b; /* white text on this is > 6:1 */
+  --color-sos: #b3001b;
+  --color-series1: #338ced; /* dataviz categorical slot 1, dark step; validated vs #151b23 */ /* white text on this is > 6:1 */
 }
 
 html, body, #root { height: 100%; }
