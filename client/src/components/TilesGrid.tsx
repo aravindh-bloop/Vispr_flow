@@ -19,11 +19,11 @@ function SosTile({ lang, onClick }: { lang: Lang; onClick: () => void }) {
         buzz(80);
         onClick();
       }}
-      className="flex min-h-[120px] flex-col items-center justify-center gap-1 rounded-3xl border-4 border-paper bg-danger px-3 py-3 text-center text-ink active:scale-[0.99]"
+      className="@container flex min-h-[120px] min-w-0 flex-col items-center justify-center gap-1 rounded-3xl border-4 border-paper bg-danger px-3 py-3 text-center text-on-bright active:scale-[0.99]"
     >
       <span aria-hidden className="text-[44px]">🆘</span>
-      {native && <span className="text-[28px] font-extrabold leading-tight">{native}</span>}
-      <span className="text-[28px] font-extrabold leading-tight">{english}</span>
+      {native && <span className="max-w-full text-[min(28px,15cqi)] font-extrabold leading-tight">{native}</span>}
+      <span className="max-w-full text-[min(28px,15cqi)] font-extrabold leading-tight">{english}</span>
     </button>
   );
 }
@@ -33,7 +33,7 @@ export function TilesGrid({ phrases, lang, uiLang, onPick, onSos }: { phrases: P
   return (
     <div className="grid w-full grid-cols-2 gap-3">
       {pickTiles(phrases).map((p) => (
-        <div key={p.id} className="[&>button]:min-h-[120px]">
+        <div key={p.id} className="min-w-0 [&>button]:min-h-[120px]">
           <CandidateCard item={p} lang={lang} compact onClick={() => onPick(p)} />
         </div>
       ))}

@@ -2,16 +2,16 @@
 import { useEffect, useState } from 'react';
 import { api, type Progress as ProgressData } from '../api';
 import { speak } from '../audio/tts';
-import { Bilingual } from '../components/Bilingual';
 import { BigButton } from '../components/BigButton';
 import { EngineBanner } from '../components/EngineBanner';
 import { LineChart } from '../components/LineChart';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { useApp } from '../state';
 
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 export default function Progress() {
-  const { profile, uiLang, replyLang, go } = useApp();
+  const { profile, uiLang, replyLang } = useApp();
   const [data, setData] = useState<ProgressData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,16 +26,10 @@ export default function Progress() {
   return (
     <div className="flex min-h-full flex-col">
       <EngineBanner />
-      <header className="flex items-center justify-between gap-3 px-5 pt-4">
-        <h1 className="min-w-0 flex-1 text-[32px] font-extrabold leading-tight [overflow-wrap:break-word]">
-          <Bilingual k="progress" lang={uiLang} />
-          <span className="block text-[24px] opacity-70">{profile.name}</span>
-        </h1>
-        <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => go('speak')} aria-label="Back">←</BigButton>
-      </header>
+      <ScreenHeader title="progress" lang={uiLang} subtitle={profile.name} />
 
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-5">
-        {error && <p className="rounded-2xl bg-danger p-3 text-ink">Could not load progress: {error}</p>}
+        {error && <p className="rounded-2xl bg-danger p-3 text-on-bright">Could not load progress: {error}</p>}
         {!data && !error && <p>Loading…</p>}
 
         {data && (

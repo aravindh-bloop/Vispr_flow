@@ -127,7 +127,7 @@ export default function Emergency() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => buzz()}
-              className="flex min-h-28 items-center justify-center rounded-3xl bg-[#25D366] px-6 py-4 text-[34px] font-extrabold text-ink"
+              className="flex min-h-28 items-center justify-center rounded-3xl bg-[#25D366] px-6 py-4 text-[34px] font-extrabold text-on-bright"
             >
               <Bilingual k="sendOnWhatsapp" lang={uiLang} vars={{ name: caregiver }} />
             </a>

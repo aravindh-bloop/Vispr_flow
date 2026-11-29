@@ -7,13 +7,14 @@ import { api, type Lang, type Phrase } from '../api';
 import { useRecorder } from '../audio/recorder';
 import { BigButton } from '../components/BigButton';
 import { EngineBanner } from '../components/EngineBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { MicHelp } from '../components/MicHelp';
 import { buzz } from '../haptics';
 import { LANG_NAMES } from '../i18n';
 import { useApp } from '../state';
 
 const ICONS = ['💬', '👋', '🙂', '😢', '☕', '🍵', '🍌', '🍞', '🚶', '🛁', '👓', '📱', '🎵', '🕌', '🛕', '⛪', '🙏', '❤️', '🏠', '👶'];
-const input = 'min-h-20 w-full rounded-2xl bg-paper px-4 text-[26px] text-ink';
+const input = 'min-h-20 w-full rounded-2xl border-2 border-paper/30 bg-white px-4 text-[26px] text-on-bright';
 
 type Draft = { meaningEn: string; ta: string; hi: string; icon: string };
 const EMPTY: Draft = { meaningEn: '', ta: '', hi: '', icon: '💬' };
@@ -63,7 +64,7 @@ function PhraseForm({ value, onChange, nativeLang, aiTranslate }: { value: Draft
 }
 
 export default function Phrases() {
-  const { profile, phrases, refreshPhrases, go, replyLang, health } = useApp();
+  const { profile, phrases, refreshPhrases, go, replyLang, health, uiLang } = useApp();
   const aiTranslate = health?.engines.decoder === 'hybrid';
   const [notice, setNotice] = useState<string | null>(null);
   const rec = useRecorder();
@@ -147,18 +148,11 @@ export default function Phrases() {
   return (
     <div className="flex min-h-full flex-col">
       <EngineBanner />
-      <header className="flex items-center gap-3 px-5 pt-4">
-        <h1 className="min-w-0 flex-1 text-[32px] font-extrabold leading-tight">
-          Phrases <span className="block text-[22px] font-normal opacity-70">{profile.name} · {phrases.length} phrases</span>
-        </h1>
-        <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => go('settings')} aria-label="Back">
-          ←
-        </BigButton>
-      </header>
+      <ScreenHeader title="phrases" lang={uiLang} subtitle={`${profile.name} · ${phrases.length} phrases`} back="settings" />
 
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 py-5 [overflow-wrap:break-word]">
-        {error && <p className="rounded-2xl bg-danger p-3 text-ink">{error}</p>}
-        {notice && <p className="rounded-2xl bg-warn p-3 text-ink">{notice}</p>}
+        {error && <p className="rounded-2xl bg-danger p-3 text-on-bright">{error}</p>}
+        {notice && <p className="rounded-2xl bg-warn p-3 text-on-bright">{notice}</p>}
         {rec.error && <MicHelp error={rec.error} lang="en" onRetry={() => setTeaching(null)} onTiles={() => go('tiles')} />}
 
         {adding ? (

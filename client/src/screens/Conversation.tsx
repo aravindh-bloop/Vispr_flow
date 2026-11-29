@@ -15,6 +15,7 @@ import { BigButton } from '../components/BigButton';
 import { EngineBanner } from '../components/EngineBanner';
 import { LangToggle } from '../components/LangToggle';
 import { MicHelp } from '../components/MicHelp';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { Toast } from '../components/Toast';
 import { buzz } from '../haptics';
 import { LANG_NAMES, t } from '../i18n';
@@ -131,15 +132,7 @@ export default function Conversation() {
     // Fixed-height layout: header and footer stay put, the chat scrolls between them.
     <div className="flex h-[100dvh] flex-col overflow-x-hidden">
       <EngineBanner />
-      <header className="flex shrink-0 flex-col gap-2 px-4 pt-3">
-        <div className="flex items-center gap-2">
-          <h1 className="min-w-0 flex-1 text-[30px] font-extrabold leading-tight">
-            <Bilingual k="conversation" lang={uiLang} />
-          </h1>
-          <BigButton variant="secondary" className="px-5 text-[24px]" onClick={() => go('speak')} aria-label="Back">
-            ←
-          </BigButton>
-        </div>
+      <ScreenHeader title="conversation" lang={uiLang}>
         <LangToggle value={replyLang} onChange={setReplyLang} />
         <button
           type="button"
@@ -150,12 +143,12 @@ export default function Conversation() {
             setCallMode((c) => !c);
             setCaptioning(false);
           }}
-          className={`min-h-20 rounded-3xl border-2 px-5 text-[28px] font-bold ${callMode ? 'border-accent bg-accent text-ink' : 'border-paper/40 bg-panel'}`}
+          className={`min-h-20 rounded-3xl border-2 px-5 text-[28px] font-bold ${callMode ? 'border-accent bg-accent text-on-bright' : 'border-paper/40 bg-panel'}`}
         >
           📞 {t('callMode', uiLang)[0] ?? ''} {t('callMode', uiLang)[0] ? '· ' : ''}Call mode: {callMode ? 'ON' : 'off'}
         </button>
         {callMode && <p className="text-[20px] leading-snug opacity-90">{t('callNote', uiLang)[1]}</p>}
-      </header>
+      </ScreenHeader>
 
       <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" aria-live="polite">
         {turns.length === 0 && (
@@ -172,7 +165,7 @@ export default function Conversation() {
         {turns.map((t) => (
           <div
             key={t.key}
-            className={`max-w-[92%] rounded-3xl px-5 py-4 [overflow-wrap:break-word] ${t.role === 'speaker' ? 'self-end bg-accent text-ink' : 'self-start border-2 border-paper/30 bg-panel'}`}
+            className={`max-w-[92%] rounded-3xl px-5 py-4 [overflow-wrap:break-word] ${t.role === 'speaker' ? 'self-end bg-accent text-on-bright' : 'self-start border-2 border-paper/30 bg-panel'}`}
           >
             <p className="text-[18px] font-bold uppercase opacity-70">{t.role === 'speaker' ? profile.name : 'Listener'}</p>
             {t.role === 'speaker' ? (

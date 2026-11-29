@@ -19,7 +19,7 @@ export function LineChart({ points, title, xTicks }: { points: Point[]; title: s
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.floor(e.contentRect.width))));
+    const ro = new ResizeObserver(([e]) => setW(Math.max(200, Math.floor(e.contentRect.width))));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -103,6 +103,7 @@ export function LineChart({ points, title, xTicks }: { points: Point[]; title: s
       </div>
       <details className="text-[22px]">
         <summary className="min-h-12 cursor-pointer py-2 opacity-80">Show as table</summary>
+        <div className="max-w-full overflow-x-auto">
         <table className="w-full text-left">
           <thead>
             <tr><th className="py-1">When</th><th>Value</th><th>Detail</th></tr>
@@ -117,6 +118,7 @@ export function LineChart({ points, title, xTicks }: { points: Point[]; title: s
             ))}
           </tbody>
         </table>
+        </div>
       </details>
     </figure>
   );

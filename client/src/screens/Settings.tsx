@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react';
 import { api, type Lang, type Profile } from '../api';
 import { loadVoices, speak, voicesAvailable } from '../audio/tts';
-import { Bilingual } from '../components/Bilingual';
 import { BigButton } from '../components/BigButton';
 import { EngineBanner } from '../components/EngineBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { buzz } from '../haptics';
 import { LANG_NAMES } from '../i18n';
 import { useApp } from '../state';
@@ -22,7 +22,7 @@ function Toggle({ label, help, on, onChange }: { label: string; help: string; on
         buzz();
         onChange(!on);
       }}
-      className={`flex min-h-20 w-full items-center gap-4 rounded-3xl border-2 px-5 py-3 text-left ${on ? 'border-accent bg-accent text-ink' : 'border-paper/40 bg-ink'}`}
+      className={`flex min-h-20 w-full items-center gap-4 rounded-3xl border-2 px-5 py-3 text-left ${on ? 'border-accent bg-accent text-on-bright' : 'border-paper/40 bg-ink'}`}
     >
       <span className="flex-1">
         <span className="block text-[28px] font-bold">{label}</span>
@@ -67,17 +67,10 @@ export default function Settings() {
   return (
     <div className="flex min-h-full flex-col">
       <EngineBanner />
-      <header className="flex items-center gap-3 px-5 pt-4">
-        <h1 className="min-w-0 flex-1 text-[32px] font-extrabold leading-tight">
-          <Bilingual k="settings" lang={uiLang} />
-        </h1>
-        <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => go('speak')} aria-label="Back">
-          ←
-        </BigButton>
-      </header>
+      <ScreenHeader title="settings" lang={uiLang} subtitle={profile.name} />
 
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 py-5 [overflow-wrap:break-word]">
-        {error && <p className="rounded-2xl bg-danger p-3 text-ink">{error}</p>}
+        {error && <p className="rounded-2xl bg-danger p-3 text-on-bright">{error}</p>}
 
         <section className={card} aria-label="Speaker">
           <h2 className="text-[28px] font-bold">Speaker: {profile.name}</h2>
@@ -127,6 +120,47 @@ export default function Settings() {
           )}
         </section>
 
+        <section className={card} aria-label="Look">
+          <h2 className="text-[28px] font-bold">Look</h2>
+          <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-2">
+            {(['dark', 'light'] as const).map((th) => (
+              <button
+                key={th}
+                type="button"
+                role="radio"
+                aria-checked={settings.theme === th}
+                onClick={() => {
+                  buzz();
+                  updateSettings({ theme: th });
+                }}
+                className={`min-h-20 rounded-2xl border-2 px-3 text-[26px] font-bold ${settings.theme === th ? 'border-accent bg-accent text-on-bright' : 'border-paper/40'}`}
+              >
+                {th === 'dark' ? '🌙 Dark' : '☀️ Light'}
+              </button>
+            ))}
+          </div>
+          <span className="text-[22px] opacity-80">Text size</span>
+          <div role="radiogroup" aria-label="Text size" className="grid grid-cols-3 gap-2">
+            {([1, 1.15, 1.3] as const).map((z, i) => (
+              <button
+                key={z}
+                type="button"
+                role="radio"
+                aria-checked={settings.textScale === z}
+                aria-label={['Normal', 'Large', 'Largest'][i]}
+                onClick={() => {
+                  buzz();
+                  updateSettings({ textScale: z });
+                }}
+                className={`min-h-20 rounded-2xl border-2 font-bold ${settings.textScale === z ? 'border-accent bg-accent text-on-bright' : 'border-paper/40'}`}
+                style={{ fontSize: `${22 + i * 6}px` }}
+              >
+                A{'+'.repeat(i)}
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className={card} aria-label="Listening">
           <h2 className="text-[28px] font-bold">Listening</h2>
           <Toggle
@@ -148,7 +182,7 @@ export default function Settings() {
           {health?.engines.tts === 'sarvam' && <p className="text-[22px]">Using the cloud voice (Sarvam); the device voice is the fallback.</p>}
           {(['ta', 'hi', 'en'] as Lang[]).map((l) => (
             <div key={l} className="flex items-center gap-3">
-              <span className="flex-1 text-[24px]">
+              <span className="min-w-0 flex-1 text-[24px]">
                 {LANG_NAMES[l]} — {voices === null ? 'checking…' : voices[l] ? 'voice available' : 'no voice installed'}
               </span>
               <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => void speak(SAMPLE[l], l)}>

@@ -7,6 +7,7 @@ import { BigButton } from '../components/BigButton';
 import { phraseText } from '../components/CandidateCard';
 import { EngineBanner } from '../components/EngineBanner';
 import { LangToggle } from '../components/LangToggle';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { TilesGrid } from '../components/TilesGrid';
 import { fatigue } from '../fatigue';
 import { say } from '../i18n';
@@ -34,20 +35,17 @@ export default function Tiles() {
   return (
     <div className="flex min-h-full flex-col">
       <EngineBanner />
-      <header className="flex flex-col gap-3 px-5 pt-4">
-        <h1 className="text-[32px] font-extrabold leading-tight">
-          <Bilingual k="tiles" lang={uiLang} />
-        </h1>
+      <ScreenHeader title="tiles" lang={uiLang} subtitle={profile.name}>
         <LangToggle value={replyLang} onChange={setReplyLang} />
-      </header>
-      <main className="flex flex-1 flex-col gap-4 px-5 py-4">
+      </ScreenHeader>
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-5 py-4">
         {resting && (
           <div className="rounded-3xl bg-panel p-4 text-center text-[30px] font-bold">
             <Bilingual k="restNow" lang={uiLang} />
           </div>
         )}
         {said && (
-          <div className="rounded-3xl bg-accent p-4 text-center text-ink" aria-live="polite">
+          <div className="rounded-3xl bg-accent p-4 text-center text-on-bright" aria-live="polite">
             <span className="text-[48px]" aria-hidden>{said.icon}</span>
             <p className="text-[36px] font-extrabold leading-tight">{phraseText(said, replyLang)}</p>
           </div>
