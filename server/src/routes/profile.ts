@@ -247,15 +247,25 @@ profileRouter.post('/phrases/:id/record', upload.single('audio'), async (req, re
   const row = db.prepare('SELECT profile_id FROM phrases WHERE id = ?').get(phraseId) as { profile_id: number } | undefined;
   if (!row || !req.file) return res.status(400).json({ ok: false, error: !row ? 'unknown_phrase' : 'missing_audio' });
   try {
-    const stt = await transcribe(new Uint8Array(req.file.buffer), buildSttContext(row.profile_id));
-    const phrase = repo.listPhrases(row.profile_id).find((p) => p.id === phraseId)!;
-    const learned = Boolean(toPhonetic(stt.text));
+    const lang = typeof req.body?.lang === 'string' && /^(ta|hi|en)$/.test(req.body.lang) ? [req.body.lang] : undefined;
+    const stt = await transcribe(new Uint8Array(req.file.buffer), buildSttContext(row.profile_id, undefined, lang));
+    const all = repo.listPhrases(row.profile_id);
+    const phrase = all.find((p) => p.id === phraseId)!;
+    // Guard: if the recording is word for word a *different* saved phrase (or a form already confirmed for it),
+    // don't teach it as this one.
+    const others = all.filter((p) => p.id !== phraseId);
+    const clash = toPhonetic(stt.text)
+      ? decode({ heardText: stt.text, phrases: others, ctx: { localMinutes: 0, routine: [] }, profileId: row.profile_id, policy: 'none', spokenLang: lang?.[0] })
+          .candidates.find((c) => (c.match.kind === 'native' || c.match.kind === 'meaning' || c.match.kind === 'variant') && c.match.rawSimilarity >= 0.95)
+      : undefined;
+    const soundsLike = clash ? others.find((p) => p.id === clash.phraseId)?.meaningEn : undefined;
+    const learned = Boolean(toPhonetic(stt.text)) && !soundsLike;
     if (learned) {
       learnVariant(repo, phrase, stt.text, 'setup');
       applyReward(arms, row.profile_id, phraseId, GLOBAL_KEY, 1);
     }
-    log.info('starter_recorded', { phraseId, heard: stt.text, engine: stt.engine, ms: stt.ms, learned });
-    res.json({ ok: true, heardText: stt.text, engine: stt.engine, learned });
+    log.info('starter_recorded', { phraseId, heard: stt.text, engine: stt.engine, ms: stt.ms, learned, soundsLike });
+    res.json({ ok: true, heardText: stt.text, engine: stt.engine, learned, soundsLike: soundsLike ?? null });
   } catch (err) {
     if (err instanceof WavError) return res.status(400).json({ ok: false, error: 'bad_audio', detail: err.message });
     if (err instanceof SttError) return res.status(503).json({ ok: false, error: err.code, detail: err.message });

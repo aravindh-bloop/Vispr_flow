@@ -23,6 +23,7 @@ import { formSimilarity, makeForm, type Form } from './distance.js';
 import { emergencyKeyword } from './keywords.js';
 import { toPhonetic } from './transliterate.js';
 import type { PhraseRecord } from './types.js';
+import { textsFor } from '../phrase-texts.js';
 
 export const DECODER = {
   SOFTMAX_T: 0.15,
@@ -43,7 +44,8 @@ export const DECODER = {
 /** bandit = Phase 2B (default); fixed = Phase 2 weight baseline; none = phonetics + context only. */
 export type DecodePolicy = 'bandit' | 'fixed' | 'none';
 export type Exploration = 'alternatives' | 'full' | 'none';
-export type Route = 'speak' | 'pick' | 'retry';
+/** 'say': no saved phrase fits well, but the words were heard clearly — speak them as heard. */
+export type Route = 'speak' | 'pick' | 'say' | 'retry';
 
 export type Match = {
   kind: 'native' | 'native-part' | 'meaning' | 'meaning-part' | 'variant';
@@ -98,6 +100,8 @@ export type DecodeInput = {
    * 'full' (Thompson for every card) and 'none' (all by posterior mean) exist for the offline simulation.
    */
   exploration?: Exploration;
+  /** Language the speaker is talking in right now (ta/hi/en). Phrases are also matched in that language. */
+  spokenLang?: string;
 };
 
 // Phrase texts repeat across requests; cache their syllabified forms (bounded).
@@ -131,11 +135,16 @@ function spansOf(text: string): Form[] {
   return spans;
 }
 
-function bestMatch(heard: Form, p: PhraseRecord): { similarity: number; match: Match } {
+function bestMatch(heard: Form, p: PhraseRecord, spokenLang?: string): { similarity: number; match: Match } {
   let best: Match = { kind: 'meaning', text: p.meaningEn, rawSimilarity: 0 };
   let bestSim = -1;
   const texts: [string, 'native' | 'meaning'][] = [[p.meaningEn, 'meaning']];
   if (p.textNative) texts.push([p.textNative, 'native']);
+  // The same phrase in the language being spoken now (e.g. Hindi for a Tamil-first speaker).
+  if (spokenLang === 'ta' || spokenLang === 'hi') {
+    const t = textsFor(p)[spokenLang];
+    if (t && t !== p.textNative) texts.push([t, 'native']);
+  }
   for (const [text, kind] of texts) {
     const whole = formSimilarity(heard, formOf(text));
     if (whole > bestSim) [best, bestSim] = [{ kind, text, rawSimilarity: whole }, whole];
@@ -184,10 +193,17 @@ export function decode(input: DecodeInput): DecodeResult {
 
   // 1–3. similarity → evidence, context prior; the bandit pool is the top-K by similarity.
   const prefix = contextPrefix(input.ctx);
-  const pool = input.phrases
-    .map((phrase) => ({ phrase, ...bestMatch(heard, phrase) }))
-    .sort((a, b) => b.similarity - a.similarity)
-    .slice(0, BANDIT.TOP_K)
+  // A phrase "contains" the emergency keyword in any of its texts (Tamil, Hindi, English).
+  const keywordHit = (p: PhraseRecord) => {
+    if (!keyword) return false;
+    const t = textsFor(p);
+    return [p.textNative, p.meaningEn, t.ta, t.hi].some((x) => Boolean(x) && formOf(x!).compact.includes(keyword));
+  };
+  const scored = input.phrases.map((phrase) => ({ phrase, ...bestMatch(heard, phrase, input.spokenLang) })).sort((a, b) => b.similarity - a.similarity);
+  const top = scored.slice(0, BANDIT.TOP_K);
+  // The emergency phrase must be a candidate even when it didn't sound closest.
+  const keywordExtra = scored.slice(BANDIT.TOP_K).filter((c) => keywordHit(c.phrase)).slice(0, 2);
+  const pool = [...top, ...keywordExtra]
     .map((c) => {
       const evidence = evidenceOf(c.similarity);
       const prior = contextPrior(c.phrase, input.ctx);
@@ -236,8 +252,7 @@ export function decode(input: DecodeInput): DecodeResult {
   // 7. Emergency override: the emergency phrase goes to card 1, above everything else.
   //    Keyword → the phrase containing that keyword (வலி → "I am in pain"), preferring is_emergency phrases;
   //    otherwise the most confident is_emergency phrase at ≥ 0.35.
-  const containsKeyword = (c: Ranked) =>
-    Boolean(keyword) && [c.phrase.textNative ?? '', c.phrase.meaningEn].some((t) => formOf(t).compact.includes(keyword!));
+  const containsKeyword = (c: Ranked) => keywordHit(c.phrase);
   const byConf = (a: Ranked, b: Ranked) => b.confidence - a.confidence;
   const forced =
     ordered.filter((c) => containsKeyword(c) && c.phrase.isEmergency).sort(byConf)[0] ??

@@ -33,15 +33,17 @@ understandRouter.post('/understand', upload.single('audio'), async (req, res, ne
     // Client may transcribe first (to show the heard text early) and then send text + the engine it used.
     let sttEngine = typeof req.body.sttEngine === 'string' && /^(local-whisper|wispr-flow|tile|typed)$/.test(req.body.sttEngine) ? req.body.sttEngine : 'typed';
     let sttMs = 0;
+    // The language the speaker is talking in (app toggle); also what Whisper decodes in.
+    const spokenLang = typeof req.body.spokenLang === 'string' && /^(ta|hi|en)$/.test(req.body.spokenLang) ? req.body.spokenLang : undefined;
     if (req.file) {
-      const stt = await transcribe(new Uint8Array(req.file.buffer), buildSttContext(profileId, sessionId));
+      const stt = await transcribe(new Uint8Array(req.file.buffer), buildSttContext(profileId, sessionId, spokenLang ? [spokenLang] : undefined));
       heardText = stt.text;
       sttEngine = stt.engine;
       sttMs = stt.ms;
     }
     const replyLang = typeof req.body.replyLang === 'string' && /^(ta|hi|en)$/.test(req.body.replyLang) ? req.body.replyLang : undefined;
     const llm = engines.decoder === 'hybrid' ? llmDecode : null;
-    const r = await understand({ repo, arms, llm }, { profileId, heardText, sessionId, localMinutes: localMinutes(req.body.localTime), sttEngine, replyLang });
+    const r = await understand({ repo, arms, llm }, { profileId, heardText, sessionId, localMinutes: localMinutes(req.body.localTime), sttEngine, replyLang, spokenLang });
     log.info('understand', {
       utteranceId: r.utteranceId, sttEngine, sttMs, decoder: r.decoderEngine, decodeMs: r.decodeMs,
       route: r.route, top: r.candidates[0]?.meaningEn, confidence: r.candidates[0]?.confidence, emergency: r.emergency,

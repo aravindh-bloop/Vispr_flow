@@ -19,6 +19,8 @@ export type UnderstandArgs = {
   sttEngine?: string;
   /** Reply language the listener hears (for free-text LLM candidates). Defaults to the profile's. */
   replyLang?: string;
+  /** Language the speaker is talking in (the app's language toggle). */
+  spokenLang?: string;
   /** Offline simulation only; production uses the default ('alternatives'). */
   exploration?: Exploration;
 };
@@ -35,7 +37,66 @@ export type ApiCandidate = {
   freeText: boolean;
   /** Capped at 0.79 because it is about pain/medicine/breathing/body: always asks to confirm. */
   medicalCapped: boolean;
+  /** The transcript itself, to be spoken exactly as heard (route 'say'). */
+  asHeard?: boolean;
 };
+
+/**
+ * "Say what I heard": when no saved phrase fits well, a clearly transcribed sentence is spoken as heard rather
+ * than thrown away. Short, ambiguous sounds (1–2 words) still ask with cards; nothing clear → ask again.
+ */
+export const AS_HEARD = {
+  /** At least this many letters, so "uh" / "mm" never get spoken. */
+  MIN_LETTERS: 4,
+  /** A sentence this long is the speaker's own words, not a slurred phrase. */
+  SENTENCE_WORDS: 3,
+  /** At or above this, a saved phrase is a confident match and wins. */
+  PHRASE_WINS: 0.8,
+  /** A full sentence replaces the cards only while the best phrase is this unsure; above it, cards are shown. */
+  SENTENCE_OVER_CARDS_MAX: 0.55,
+  /** Phrase cards shown under the heard sentence as alternatives, if at least this likely. */
+  ALTERNATIVES: 2,
+  ALTERNATIVE_MIN_CONF: 0.25,
+  /** Heard text this close to a saved phrase's full text (any language) → speak that phrase. */
+  EXACT_PHRASE_SIM: 0.95,
+  /** Heard sounds this close to a form the speaker already confirmed → that phrase, not the raw transcript. */
+  LEARNED_FORM_SIM: 0.9,
+} as const;
+
+const FILLERS = new Set(['uh', 'um', 'umm', 'hmm', 'mm', 'ah', 'oh', 'eh', 'haan', 'hm']);
+
+export function clearSpeech(text: string): boolean {
+  const words = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).filter((w) => !FILLERS.has(w));
+  const letters = words.join('').replace(/\p{M}/gu, '').length;
+  if (letters < AS_HEARD.MIN_LETTERS) return false;
+  // Whisper's noise artefacts: one word repeated.
+  if (words.length >= 3 && new Set(words).size === 1) return false;
+  // Latin-script "words" with no vowel at all ("brrk zz") are noise, not speech.
+  const latin = words.filter((w) => /^[a-z]+$/.test(w));
+  if (latin.length && latin.filter((w) => /[aeiouy]/.test(w)).length < latin.length / 2) return false;
+  return true;
+}
+
+export function wordCount(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+/** Decide whether to speak the transcript itself. Emergencies always keep their phrase on card 1. */
+export function routeAsHeard(route: Route, topConfidence: number, heardText: string, emergency: boolean): boolean {
+  if (emergency || route === 'speak' || topConfidence >= AS_HEARD.PHRASE_WINS || !clearSpeech(heardText)) return false;
+  if (route === 'retry') return true;
+  // 'pick' on a full sentence: the speaker's own words, unless a phrase is a fairly good match (then: cards).
+  return wordCount(heardText) >= AS_HEARD.SENTENCE_WORDS && topConfidence < AS_HEARD.SENTENCE_OVER_CARDS_MAX;
+}
+
+export function asHeardCandidate(heardText: string, spokenLang: string | undefined): ApiCandidate {
+  const text = heardText.trim();
+  return {
+    phraseId: null, text, meaningEn: text, confidence: 0, icon: '🗣️', isEmergency: false,
+    texts: { en: text, ...(spokenLang === 'ta' || spokenLang === 'hi' ? { [spokenLang]: text } : {}) },
+    freeText: true, medicalCapped: false, asHeard: true,
+  };
+}
 
 export type UnderstandResult = {
   utteranceId: number;
@@ -93,6 +154,7 @@ function prepare(deps: UnderstandDeps, args: UnderstandArgs): Prepared {
     rng: deps.rng,
     policy: 'bandit',
     exploration: args.exploration,
+    spokenLang: args.spokenLang,
   });
   return { profile, phrases, result, prev };
 }
@@ -145,7 +207,30 @@ function finalize(deps: UnderstandDeps, args: UnderstandArgs, prep: Prepared, fu
     }
   }
 
-  const top = candidates[0];
+  // The speaker said a saved phrase word for word (e.g. "I need the toilet"): that phrase, spoken — even when
+  // similar phrases ("I need my medicine") split the calibrated confidence. Never over an emergency or a medical cap.
+  if (!emergency && route !== 'speak') {
+    const exact = result.candidates.find((c) => (c.match.kind === 'native' || c.match.kind === 'meaning') && c.match.rawSimilarity >= AS_HEARD.EXACT_PHRASE_SIM);
+    const card = exact && candidates.find((c) => c.phraseId === exact.phraseId && !c.medicalCapped);
+    if (card) {
+      candidates = [card, ...candidates.filter((c) => c !== card)];
+      route = 'speak';
+    }
+  }
+
+  // With an AI decoder, its own reading of a new sentence (translated, scored) beats the raw transcript.
+  const aiSentence = candidates.some((c) => c.freeText && c.confidence >= 0.5);
+  const ptopMatch = result.candidates[0]?.match;
+  const learnedForm = ptopMatch?.kind === 'variant' && ptopMatch.rawSimilarity >= AS_HEARD.LEARNED_FORM_SIM;
+  if (!aiSentence && !learnedForm && routeAsHeard(route, candidates[0]?.confidence ?? 0, args.heardText, emergency)) {
+    candidates = [
+      asHeardCandidate(args.heardText, args.spokenLang),
+      ...candidates.filter((c) => !c.freeText && c.confidence >= AS_HEARD.ALTERNATIVE_MIN_CONF).slice(0, AS_HEARD.ALTERNATIVES),
+    ];
+    route = 'say';
+  }
+
+  const top = candidates.find((c) => !c.asHeard) ?? candidates[0];
   const utteranceId = deps.repo.createUtterance({
     profileId: profile.id,
     heardText: args.heardText,
