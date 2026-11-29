@@ -27,6 +27,62 @@ async function request<T>(url: string, init?: RequestInit, timeoutMs = 10_000): 
   }
 }
 
+export type Lang = 'ta' | 'hi' | 'en';
+export type RoutineItem = { type: 'meal' | 'medicine'; time: string; label?: string; name?: string };
+export type FamilyMember = { name: string; relation: string };
+
+export type Profile = {
+  id: number;
+  name: string;
+  family: FamilyMember[];
+  languages: string[];
+  replyLang: Lang;
+  region: string | null;
+  routine: RoutineItem[];
+  caregiverName: string | null;
+  caregiverPhone: string | null;
+};
+export type ProfileInput = Omit<Profile, 'id' | 'replyLang' | 'region' | 'caregiverName' | 'caregiverPhone'> &
+  Partial<Pick<Profile, 'id' | 'replyLang' | 'region' | 'caregiverName' | 'caregiverPhone'>>;
+
+export type ProfileDraft = { name: string | null; family: FamilyMember[]; languages: string[]; routine: RoutineItem[] };
+
+export type PhraseTexts = { en: string; ta?: string; hi?: string };
+export type Phrase = {
+  id: number;
+  meaningEn: string;
+  texts: PhraseTexts;
+  icon: string | null;
+  category: string | null;
+  isEmergency: boolean;
+  useCount: number;
+  learnedVariants: number;
+};
+
+export type Candidate = {
+  phraseId: number;
+  text: string;
+  meaningEn: string;
+  confidence: number;
+  icon: string | null;
+  isEmergency: boolean;
+  texts: PhraseTexts;
+};
+export type Route = 'speak' | 'pick' | 'retry';
+export type UnderstandResponse = {
+  ok: boolean;
+  utteranceId: number;
+  heardText: string;
+  sttEngine: string;
+  candidates: Candidate[];
+  route: Route;
+  emergency: boolean;
+  emergencyReason?: string;
+  bandit: { contextKey: string; posteriorMean: number; pulls: number; explored: boolean } | null;
+  previous: { utteranceId: number; confidence: number; route: Route } | null;
+};
+export type Outcome = 'spoken_auto' | 'confirmed' | 'picked' | 'rejected' | 'retry' | 'emergency';
+
 export type TranscribeResponse = {
   ok: boolean;
   text: string;
@@ -36,6 +92,13 @@ export type TranscribeResponse = {
 };
 
 export type TranscribeArgs = { audio: Blob; profileId?: number; sessionId?: string; lang?: string[] };
+
+const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+function localTime(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
 
 export const api = {
   health: () => request<Health>('/api/health'),
@@ -47,5 +110,32 @@ export const api = {
     if (lang?.length) form.append('lang', lang.join(','));
     // Local Whisper on CPU can take a while on long utterances; the server caps it at 45 s.
     return request<TranscribeResponse>('/api/transcribe', { method: 'POST', body: form }, 60_000);
+  },
+  understandText: (args: { text: string; profileId: number; sessionId?: string; sttEngine?: string }) => {
+    const form = new FormData();
+    form.append('text', args.text);
+    form.append('profileId', String(args.profileId));
+    form.append('localTime', localTime());
+    if (args.sessionId) form.append('sessionId', args.sessionId);
+    if (args.sttEngine) form.append('sttEngine', args.sttEngine);
+    return request<UnderstandResponse>('/api/understand', { method: 'POST', body: form });
+  },
+  feedback: (body: { utteranceId: number; phraseId: number | null; outcome: Outcome; correctedText?: string }) =>
+    request<{ ok: boolean; learned: boolean; phraseId: number | null; reward: number | null }>('/api/feedback', json(body)),
+  profile: (id?: number) => request<{ ok: boolean; profile: Profile }>(`/api/profile${id ? `?id=${id}` : ''}`),
+  saveProfile: (p: ProfileInput) => request<{ ok: boolean; profile: Profile }>('/api/profile', json(p)),
+  demoProfile: () => request<{ ok: boolean; profile: Profile }>('/api/profile/demo', { method: 'POST' }),
+  parseProfile: (text: string) => request<{ ok: boolean; draft: ProfileDraft; readBack: string }>('/api/profile/parse', json({ text })),
+  phrases: (profileId: number) => request<{ ok: boolean; phrases: Phrase[] }>(`/api/phrases?profileId=${profileId}`),
+  recordStarter: (phraseId: number, audio: Blob) => {
+    const form = new FormData();
+    form.append('audio', audio, 'speech.wav');
+    return request<{ ok: boolean; heardText: string; engine: string; learned: boolean }>(`/api/phrases/${phraseId}/record`, { method: 'POST', body: form }, 60_000);
+  },
+  yesNo: (audio: Blob, profileId: number) => {
+    const form = new FormData();
+    form.append('audio', audio, 'speech.wav');
+    form.append('profileId', String(profileId));
+    return request<{ ok: boolean; answer: 'yes' | 'no' | null; heardText: string }>('/api/yesno', { method: 'POST', body: form }, 30_000);
   },
 };

@@ -1,0 +1,42 @@
+import type { Candidate, Lang, Phrase } from '../api';
+import { buzz } from '../haptics';
+
+type Props = {
+  item: Pick<Candidate, 'icon' | 'texts' | 'meaningEn' | 'isEmergency'> | Phrase;
+  lang: Lang;
+  highlighted?: boolean;
+  onClick: () => void;
+  confidence?: number;
+  compact?: boolean;
+};
+
+export function phraseText(item: Pick<Phrase, 'texts' | 'meaningEn'>, lang: Lang): string {
+  return item.texts[lang] ?? item.meaningEn;
+}
+
+/** Big tappable phrase card: icon + text in the reply language + English. */
+export function CandidateCard({ item, lang, highlighted, onClick, confidence, compact }: Props) {
+  const main = phraseText(item, lang);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        buzz();
+        onClick();
+      }}
+      className={`flex w-full min-w-0 rounded-3xl border-4 transition-colors active:scale-[0.99] ${
+        compact ? 'min-h-20 flex-col items-center gap-1 px-3 py-3 text-center' : 'min-h-28 items-center gap-4 px-6 py-4 text-left'
+      } ${highlighted ? 'border-accent bg-accent text-ink' : item.isEmergency ? 'border-danger bg-panel' : 'border-paper/20 bg-panel'}`}
+    >
+      <span aria-hidden className={compact ? 'text-[40px]' : 'text-[56px]'}>
+        {item.icon ?? '💬'}
+      </span>
+      {/* min-w-0 + anywhere-wrap: long Tamil words must wrap inside the card, never widen the page */}
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className={`block font-bold ${compact ? 'text-[28px]' : 'text-[34px]'} leading-tight`}>{main}</span>
+        {main !== item.meaningEn && <span className={`block opacity-80 ${compact ? 'text-[22px]' : 'text-[24px]'}`}>{item.meaningEn}</span>}
+      </span>
+      {confidence !== undefined && <span className="text-[20px] opacity-70">{Math.round(confidence * 100)}%</span>}
+    </button>
+  );
+}
