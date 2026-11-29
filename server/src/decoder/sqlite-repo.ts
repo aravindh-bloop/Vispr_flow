@@ -3,7 +3,7 @@ import type { BanditEvent, NewPhrase, Outcome, PhraseRecord, ProfileRecord, Repo
 
 type PhraseRow = {
   id: number; profile_id: number; meaning_en: string; text_native: string | null; lang: string; category: string | null;
-  icon: string | null; is_emergency: number; use_count: number; weight: number;
+  icon: string | null; is_emergency: number; use_count: number; weight: number; texts_json: string | null;
 };
 type VariantRow = { id: number; phrase_id: number; heard_text: string; phonetic: string; source: string; confirmed_count: number; rejected_count: number };
 type ProfileRow = { id: number; name: string; family_json: string; languages_json: string; reply_lang: string; region: string | null; routine_json: string };
@@ -48,16 +48,18 @@ export class SqliteRepo implements Repo {
     return phrases.map((p) => ({
       id: p.id, profileId: p.profile_id, meaningEn: p.meaning_en, textNative: p.text_native, lang: p.lang, category: p.category,
       icon: p.icon, isEmergency: Boolean(p.is_emergency), useCount: p.use_count, weight: p.weight, variants: byPhrase.get(p.id) ?? [],
+      translations: json<{ ta?: string; hi?: string }>(p.texts_json ?? '{}', {}),
     }));
   }
   createPhrase(p: NewPhrase): number {
     return Number(
       this.db
         .prepare(
-          `INSERT INTO phrases (profile_id, meaning_en, text_native, lang, category, icon, is_emergency, use_count)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO phrases (profile_id, meaning_en, text_native, lang, category, icon, is_emergency, use_count, texts_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(p.profileId, p.meaningEn, p.textNative, p.lang, p.category, p.icon, p.isEmergency ? 1 : 0, p.useCount ?? 0).lastInsertRowid,
+        .run(p.profileId, p.meaningEn, p.textNative, p.lang, p.category, p.icon, p.isEmergency ? 1 : 0, p.useCount ?? 0,
+          p.translations ? JSON.stringify(p.translations) : null).lastInsertRowid,
     );
   }
   addVariant(phraseId: number, heardText: string, phonetic: string, source: string, confirmedCount: number): number {

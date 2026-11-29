@@ -12,6 +12,7 @@ import { arms, repo } from '../services.js';
 import { describeDraft, parseProfileSpeech } from '../setup-parser.js';
 import { parseProfileWithLlm } from '../setup-llm.js';
 import { engines } from '../config.js';
+import { translate } from '../translate.js';
 import { buildSttContext } from '../stt/context.js';
 import { transcribe } from '../stt/index.js';
 import { SttError } from '../stt/types.js';
@@ -131,42 +132,85 @@ profileRouter.get('/phrases', (req, res) => {
   res.json({ ok: true, phrases });
 });
 
-/** POST /api/phrases { profileId, meaningEn, textNative?, icon?, category? } */
-profileRouter.post('/phrases', (req, res) => {
-  const profileId = Number(req.body?.profileId);
+/**
+ * Texts for a custom phrase in each reply language. Typed texts win; with an AI key, blank languages are
+ * translated from the English meaning (reported back as machine-translated); keyless, they stay blank (→ English).
+ */
+async function phraseTexts(meaningEn: string, typed: { ta?: string; hi?: string }): Promise<{ texts: { ta?: string; hi?: string }; translated: string[] }> {
+  const texts: { ta?: string; hi?: string } = {};
+  const translated: string[] = [];
+  for (const l of ['ta', 'hi'] as const) {
+    const v = typed[l]?.trim().slice(0, 200);
+    if (v) texts[l] = v;
+    else if (engines.decoder === 'hybrid') {
+      const t = await translate(meaningEn, 'en', l);
+      if (t) {
+        texts[l] = t;
+        translated.push(l);
+      }
+    }
+  }
+  return { texts, translated };
+}
+
+function typedTexts(b: Record<string, unknown>): { ta?: string; hi?: string } {
+  const t = (b.texts ?? {}) as Record<string, unknown>;
+  const out: { ta?: string; hi?: string } = {};
+  if (typeof t.ta === 'string') out.ta = t.ta;
+  if (typeof t.hi === 'string') out.hi = t.hi;
+  // Older clients send a single textNative: file it under its script's language.
+  if (typeof b.textNative === 'string' && b.textNative.trim()) {
+    const lang = /[\u0B80-\u0BFF]/.test(b.textNative) ? 'ta' : /[\u0900-\u097F]/.test(b.textNative) ? 'hi' : null;
+    if (lang && !out[lang]) out[lang] = b.textNative;
+  }
+  return out;
+}
+
+/** POST /api/phrases { profileId, meaningEn, texts?: {ta, hi}, icon?, category? } */
+profileRouter.post('/phrases', async (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const profileId = Number(b.profileId);
   const profile = profileId ? repo.getProfile(profileId) : undefined;
-  const meaningEn = typeof req.body?.meaningEn === 'string' ? req.body.meaningEn.trim() : '';
+  const meaningEn = typeof b.meaningEn === 'string' ? b.meaningEn.trim().slice(0, 200) : '';
   if (!profile || !meaningEn) return res.status(400).json({ ok: false, error: 'bad_phrase', detail: 'need profileId and meaningEn' });
-  const textNative = typeof req.body.textNative === 'string' && req.body.textNative.trim() ? req.body.textNative.trim().slice(0, 200) : null;
-  const lang = /[஀-௿]/.test(textNative ?? '') ? 'ta' : /[ऀ-ॿ]/.test(textNative ?? '') ? 'hi' : 'en';
+  const { texts, translated } = await phraseTexts(meaningEn, typedTexts(b));
+  // The decoder matches the speaker's own language: that text is the phrase's native text.
+  const primary = profile.languages[0];
+  const native = primary === 'ta' || primary === 'hi' ? texts[primary] ?? null : null;
   const id = repo.createPhrase({
-    profileId, meaningEn, textNative, lang,
-    category: typeof req.body.category === 'string' ? req.body.category : 'custom',
-    icon: typeof req.body.icon === 'string' && req.body.icon.trim() && req.body.icon.length <= ICON_MAX ? req.body.icon.trim() : '💬',
+    profileId, meaningEn, textNative: native, lang: native ? primary : 'en',
+    category: typeof b.category === 'string' ? b.category : 'custom',
+    icon: typeof b.icon === 'string' && b.icon.trim() && b.icon.length <= ICON_MAX ? b.icon.trim() : '💬',
     isEmergency: false,
+    translations: texts,
   });
-  res.json({ ok: true, id });
+  log.info('phrase_created', { id, translated });
+  res.json({ ok: true, id, translated });
 });
 
 const ICON_MAX = 8; // one emoji (may be several code units)
 
-/** PATCH /api/phrases/:id { meaningEn?, textNative?, icon? } — caregiver edits a phrase. */
-profileRouter.patch('/phrases/:id', (req, res) => {
+/** PATCH /api/phrases/:id { meaningEn?, texts?: {ta, hi}, icon? } — caregiver edits a phrase. */
+profileRouter.patch('/phrases/:id', async (req, res) => {
   const id = Number(req.params.id);
-  const row = db.prepare('SELECT id, lang FROM phrases WHERE id = ?').get(id) as { id: number; lang: string } | undefined;
+  const row = db.prepare('SELECT p.id, p.meaning_en, p.texts_json, pr.languages_json FROM phrases p JOIN profiles pr ON pr.id = p.profile_id WHERE p.id = ?').get(id) as
+    | { id: number; meaning_en: string; texts_json: string | null; languages_json: string }
+    | undefined;
   if (!row) return res.status(404).json({ ok: false, error: 'unknown_phrase' });
   const b = (req.body ?? {}) as Record<string, unknown>;
-  const meaningEn = typeof b.meaningEn === 'string' ? b.meaningEn.trim().slice(0, 200) : undefined;
-  if (meaningEn === '') return res.status(400).json({ ok: false, error: 'bad_phrase', detail: 'meaningEn cannot be empty' });
-  const native = typeof b.textNative === 'string' ? b.textNative.trim().slice(0, 200) : undefined;
-  const lang = native === undefined ? undefined : /[\u0B80-\u0BFF]/.test(native) ? 'ta' : /[\u0900-\u097F]/.test(native) ? 'hi' : 'en';
-  const icon = typeof b.icon === 'string' && b.icon.trim() && b.icon.length <= ICON_MAX ? b.icon.trim() : undefined;
-  db.prepare(
-    `UPDATE phrases SET meaning_en = COALESCE(?, meaning_en), text_native = CASE WHEN ? THEN ? ELSE text_native END,
-     lang = COALESCE(?, lang), icon = COALESCE(?, icon) WHERE id = ?`,
-  ).run(meaningEn ?? null, native !== undefined ? 1 : 0, native || null, lang ?? null, icon ?? null, id);
-  log.info('phrase_updated', { id });
-  res.json({ ok: true, id });
+  const meaningEn = typeof b.meaningEn === 'string' ? b.meaningEn.trim().slice(0, 200) : row.meaning_en;
+  if (!meaningEn) return res.status(400).json({ ok: false, error: 'bad_phrase', detail: 'meaningEn cannot be empty' });
+  const icon = typeof b.icon === 'string' && b.icon.trim() && b.icon.length <= ICON_MAX ? b.icon.trim() : null;
+  let texts: { ta?: string; hi?: string } = json(row.texts_json, {});
+  let translated: string[] = [];
+  if (b.texts !== undefined || typeof b.textNative === 'string') ({ texts, translated } = await phraseTexts(meaningEn, typedTexts(b)));
+  const primary = json<string[]>(row.languages_json, ['en'])[0];
+  const native = primary === 'ta' || primary === 'hi' ? texts[primary] ?? null : null;
+  db.prepare('UPDATE phrases SET meaning_en = ?, text_native = ?, lang = ?, texts_json = ?, icon = COALESCE(?, icon) WHERE id = ?').run(
+    meaningEn, native, native ? primary : 'en', JSON.stringify(texts), icon, id,
+  );
+  log.info('phrase_updated', { id, translated });
+  res.json({ ok: true, id, translated });
 });
 
 /** DELETE /api/phrases/:id — removes the phrase with its learned forms and bandit evidence (FK cascade). */
