@@ -172,11 +172,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setProfile = useCallback((p: Profile) => {
+    const switched = localStorage.getItem(PROFILE_KEY) !== String(p.id);
     localStorage.setItem(PROFILE_KEY, String(p.id));
     void kv.set(profileKey(p.id), p);
     setProfileState(p);
-    setReplyLangState(p.replyLang);
-    localStorage.setItem(REPLY_KEY, p.replyLang);
+    // A different speaker: the app starts in *their* language (it is what Whisper listens for and what is spoken).
+    if (switched || !localStorage.getItem(REPLY_KEY)) {
+      const lang = asLang(p.languages[0]);
+      setReplyLangState(lang);
+      localStorage.setItem(REPLY_KEY, lang);
+    }
   }, []);
 
   const clearProfile = useCallback(() => {
