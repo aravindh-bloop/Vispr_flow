@@ -10,6 +10,7 @@ import { transcribe } from '../stt/index.js';
 import { SttError } from '../stt/types.js';
 import { engines } from '../config.js';
 import { llmDecode } from '../decoder/llm.js';
+import { llmRepair } from '../repair-llm.js';
 import { understand, UnknownProfileError } from '../understand.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
@@ -43,7 +44,7 @@ understandRouter.post('/understand', upload.single('audio'), async (req, res, ne
     }
     const replyLang = typeof req.body.replyLang === 'string' && /^(ta|hi|en)$/.test(req.body.replyLang) ? req.body.replyLang : undefined;
     const llm = engines.decoder === 'hybrid' ? llmDecode : null;
-    const r = await understand({ repo, arms, llm }, { profileId, heardText, sessionId, localMinutes: localMinutes(req.body.localTime), sttEngine, replyLang, spokenLang });
+    const r = await understand({ repo, arms, llm, repairer: llm ? llmRepair : null }, { profileId, heardText, sessionId, localMinutes: localMinutes(req.body.localTime), sttEngine, replyLang, spokenLang });
     log.info('understand', {
       utteranceId: r.utteranceId, sttEngine, sttMs, decoder: r.decoderEngine, decodeMs: r.decodeMs,
       route: r.route, top: r.candidates[0]?.meaningEn, confidence: r.candidates[0]?.confidence, emergency: r.emergency,

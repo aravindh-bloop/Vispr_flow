@@ -10,8 +10,9 @@ import type { PhraseRecord, ProfileRecord, Repo } from './decoder/types.js';
 import { log } from './log.js';
 import { textsFor, type PhraseTexts } from './phrase-texts.js';
 import { isNoiseTranscript, looksLikeLoop } from './stt/postprocess.js';
+import { acceptLlmRepair, phraseBankMatch, ruleRepair, scriptLang, type LlmRepairer, type RepairLang } from './repair.js';
 
-export type UnderstandDeps = { repo: Repo; arms: ArmStore; rng?: Rng; llm?: LlmDecoder | null };
+export type UnderstandDeps = { repo: Repo; arms: ArmStore; rng?: Rng; llm?: LlmDecoder | null; repairer?: LlmRepairer | null };
 export type UnderstandArgs = {
   profileId: number;
   heardText: string;
@@ -40,15 +41,30 @@ export type ApiCandidate = {
   medicalCapped: boolean;
   /** The transcript itself, to be spoken exactly as heard (route 'say'). */
   asHeard?: boolean;
+  /** Sentence repair: what was actually heard, and how the full sentence was made from it. */
+  repairedFrom?: string;
+  repairBy?: 'phrase' | 'rule' | 'ai';
 };
+
+const repairLang = (spoken: string | undefined, heard: string): RepairLang =>
+  spoken === 'ta' || spoken === 'hi' || spoken === 'en' ? spoken : scriptLang(heard);
+
+/** A rule- or AI-repaired sentence that isn't a saved phrase yet (✓ saves it, with the heard text as its form). */
+function repairedCandidate(sentence: string, heard: string, lang: RepairLang, by: 'rule' | 'ai', english?: string): ApiCandidate {
+  return {
+    phraseId: null, text: sentence, meaningEn: english ?? sentence, confidence: 0, icon: '💬', isEmergency: false,
+    texts: { en: english ?? sentence, ...(lang === 'ta' || lang === 'hi' ? { [lang]: sentence } : {}) },
+    freeText: true, medicalCapped: false, repairedFrom: heard.trim(), repairBy: by,
+  };
+}
 
 /**
  * "Say what I heard": when no saved phrase fits well, a clearly transcribed sentence is spoken as heard rather
  * than thrown away. Short, ambiguous sounds (1–2 words) still ask with cards; nothing clear → ask again.
  */
 export const AS_HEARD = {
-  /** At least this many letters, so "uh" / "mm" never get spoken. */
-  MIN_LETTERS: 4,
+  /** At least this many sounds (phonetic letters), so "uh" / "mm" never get spoken. */
+  MIN_LETTERS: 3,
   /** A sentence this long is the speaker's own words, not a slurred phrase. */
   SENTENCE_WORDS: 3,
   /** At or above this, a saved phrase is a confident match and wins. */
@@ -74,7 +90,8 @@ const FILLERS = new Set(['uh', 'um', 'umm', 'hmm', 'mm', 'ah', 'oh', 'eh', 'haan
 export function clearSpeech(text: string): boolean {
   if (isNoiseTranscript(text) || looksLikeLoop(text) || wordCount(text) > AS_HEARD.MAX_WORDS) return false;
   const words = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).filter((w) => !FILLERS.has(w));
-  const letters = words.join('').replace(/\p{M}/gu, '').length;
+  // Count sounds, not script characters: Tamil/Devanagari vowel signs are separate code points ("போர்வை" = porvai).
+  const letters = toPhonetic(words.join(' ')).replace(/\s+/g, '').length;
   if (letters < AS_HEARD.MIN_LETTERS) return false;
   // Whisper's noise artefacts: one word repeated.
   if (words.length >= 3 && new Set(words).size === 1) return false;
@@ -235,13 +252,28 @@ function finalize(deps: UnderstandDeps, args: UnderstandArgs, prep: Prepared, fu
     }
   }
 
+  // Sentence repair, step 1 — phrase bank: telegraphic speech whose content words are exactly a saved phrase
+  // ("i sleep now" → "I want to sleep now") is spoken as that phrase's full sentence.
+  const lang = repairLang(args.spokenLang, args.heardText);
+  if (!background && !emergency && route !== 'speak' && clearSpeech(args.heardText)) {
+    const bank = phraseBankMatch(args.heardText, lang, phrases);
+    if (bank) {
+      const base = candidates.find((c) => c.phraseId === bank.phrase.id) ?? phraseCandidate(bank.phrase, 0);
+      const card: ApiCandidate = { ...base, text: bank.sentence, texts: { ...base.texts, [lang]: bank.sentence }, repairedFrom: args.heardText.trim(), repairBy: 'phrase' };
+      candidates = [card, ...candidates.filter((c) => c.phraseId !== bank.phrase.id && !c.freeText && c.confidence >= AS_HEARD.ALTERNATIVE_MIN_CONF).slice(0, AS_HEARD.ALTERNATIVES)];
+      route = 'say';
+    }
+  }
+
   // With an AI decoder, its own reading of a new sentence (translated, scored) beats the raw transcript.
   const aiSentence = candidates.some((c) => c.freeText && c.confidence >= 0.5);
   const ptopMatch = result.candidates[0]?.match;
   const learnedForm = ptopMatch?.kind === 'variant' && ptopMatch.rawSimilarity >= AS_HEARD.LEARNED_FORM_SIM;
-  if (!aiSentence && !learnedForm && routeAsHeard(route, candidates[0]?.confidence ?? 0, args.heardText, emergency)) {
+  if (route !== 'say' && !aiSentence && !learnedForm && routeAsHeard(route, candidates[0]?.confidence ?? 0, args.heardText, emergency)) {
+    // Step 2 — keyless rules for common telegraphic patterns; otherwise the words exactly as heard.
+    const rule = ruleRepair(args.heardText, lang);
     candidates = [
-      asHeardCandidate(args.heardText, args.spokenLang),
+      rule ? repairedCandidate(rule.sentence, args.heardText, lang, 'rule') : asHeardCandidate(args.heardText, args.spokenLang),
       ...candidates.filter((c) => !c.freeText && c.confidence >= AS_HEARD.ALTERNATIVE_MIN_CONF).slice(0, AS_HEARD.ALTERNATIVES),
     ];
     route = 'say';
@@ -304,7 +336,7 @@ function hhmm(minutes: number): string {
  */
 export async function understand(deps: UnderstandDeps, args: UnderstandArgs): Promise<UnderstandResult> {
   const prep = prepare(deps, args);
-  if (!deps.llm || !args.heardText.trim()) return finalize(deps, args, prep, null);
+  if (!deps.llm || !args.heardText.trim()) return withLlmRepair(deps, args, finalize(deps, args, prep, null));
 
   const started = Date.now();
   const byId = new Map(prep.phrases.map((p) => [p.id, p]));
@@ -320,9 +352,29 @@ export async function understand(deps: UnderstandDeps, args: UnderstandArgs): Pr
   });
   if (!llm) {
     log.warn('decoder_fallback', { to: 'phonetic', ms: Date.now() - started });
-    return finalize(deps, args, prep, null);
+    return withLlmRepair(deps, args, finalize(deps, args, prep, null));
   }
-  return finalize(deps, args, prep, fuse(llm, prep.result.pool, prep.phrases));
+  return withLlmRepair(deps, args, finalize(deps, args, prep, fuse(llm, prep.result.pool, prep.phrases)));
+}
+
+/**
+ * Sentence repair, step 3 (only with an LLM key): when no saved phrase fits, ask for one short, polite sentence —
+ * and use it only if acceptLlmRepair() finds nothing added. Otherwise the keyless rule / as-heard result stands.
+ */
+async function withLlmRepair(deps: UnderstandDeps, args: UnderstandArgs, r: UnderstandResult): Promise<UnderstandResult> {
+  const first = r.candidates[0];
+  if (!deps.repairer || r.route !== 'say' || !first || !(first.asHeard || first.repairBy === 'rule')) return r;
+  const heardLang = repairLang(args.spokenLang, args.heardText);
+  const listenerLang = repairLang(args.replyLang ?? heardLang, args.heardText);
+  const out = await deps.repairer({ heard: args.heardText.trim(), heardLang, listenerLang }).catch(() => null);
+  if (!out) return r;
+  const ok = acceptLlmRepair(args.heardText, heardLang, listenerLang, out);
+  if (!ok.ok) {
+    log.warn('repair_rejected', { reason: ok.reason });
+    return r;
+  }
+  const card = repairedCandidate(ok.sentence, args.heardText, listenerLang, 'ai', ok.english);
+  return { ...r, candidates: [card, ...r.candidates.slice(1)] };
 }
 
 function round(x: number) {
