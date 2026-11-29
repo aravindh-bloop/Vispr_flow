@@ -3,6 +3,7 @@ import path from 'node:path';
 import { config } from '../config.js';
 import { log } from '../log.js';
 import type { ParsedWav } from '../audio/wav.js';
+import { collapseRepeats, trimSilence } from './postprocess.js';
 import { SttError, type SttContext, type SttResult } from './types.js';
 
 export type ModelStatus = 'ready' | 'loading' | 'unavailable';
@@ -78,6 +79,11 @@ function clean(text: string): string {
     .trim();
 }
 
+/** Short utterances need few tokens; a cap also bounds the cost of any remaining loop. */
+function maxTokens(seconds: number): number {
+  return Math.min(224, 48 + Math.ceil(seconds * 24));
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new SttError(`local whisper timed out after ${ms} ms`, 'local-whisper', 'timeout')), ms);
@@ -91,18 +97,21 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 export async function transcribeLocal(wav: ParsedWav, ctx: SttContext): Promise<SttResult> {
   const started = Date.now();
   const primary = ctx.languages[0] ?? 'en';
+  const audio = trimSilence(wav.samples, wav.sampleRate);
+  if (audio.length < wav.sampleRate * 0.15) return { text: '', engine: 'local-whisper', ms: Date.now() - started };
   const run = async () => {
     const asr = await load();
-    const out = await asr(wav.samples, {
+    const out = await asr(audio, {
       language: WHISPER_LANG[primary] ?? primary,
       task: 'transcribe',
       chunk_length_s: 30,
       stride_length_s: 5,
+      max_new_tokens: maxTokens(audio.length / wav.sampleRate),
     });
     return Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text;
   };
   const job = queue.then(run, run);
   queue = job.catch(() => undefined);
   const raw = await withTimeout(job, TIMEOUT_MS);
-  return { text: clean(raw), engine: 'local-whisper', ms: Date.now() - started };
+  return { text: collapseRepeats(clean(raw)), engine: 'local-whisper', ms: Date.now() - started };
 }
