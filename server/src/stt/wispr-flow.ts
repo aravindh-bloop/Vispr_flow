@@ -1,7 +1,6 @@
 import { config } from '../config.js';
 import { SttError, type SttContext, type SttResult } from './types.js';
 
-const TIMEOUT_MS = 12_000;
 
 type WisprResponse = { text?: string; detected_language?: string; total_time?: number; detail?: string };
 
@@ -36,11 +35,11 @@ export async function transcribeWispr(wavBytes: Uint8Array, ctx: SttContext): Pr
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.wisprApiKey}` },
       body: JSON.stringify(buildWisprBody(wavBytes, ctx)),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(config.wisprTimeoutMs),
     });
   } catch (err) {
     const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    throw new SttError(timedOut ? `wispr timed out after ${TIMEOUT_MS} ms` : `wispr network error: ${String(err)}`, 'wispr-flow', timedOut ? 'timeout' : 'upstream');
+    throw new SttError(timedOut ? `wispr timed out after ${config.wisprTimeoutMs} ms` : `wispr network error: ${String(err)}`, 'wispr-flow', timedOut ? 'timeout' : 'upstream');
   }
   const body = (await res.json().catch(() => ({}))) as WisprResponse;
   if (res.status === 401 || res.status === 403) throw new SttError('wispr rejected the API key', 'wispr-flow', 'auth');
