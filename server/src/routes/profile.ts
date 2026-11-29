@@ -10,6 +10,8 @@ import { textsFor } from '../phrase-texts.js';
 import { createDemoProfile, createProfile, type ProfileInput } from '../seed.js';
 import { arms, repo } from '../services.js';
 import { describeDraft, parseProfileSpeech } from '../setup-parser.js';
+import { parseProfileWithLlm } from '../setup-llm.js';
+import { engines } from '../config.js';
 import { buildSttContext } from '../stt/context.js';
 import { transcribe } from '../stt/index.js';
 import { SttError } from '../stt/types.js';
@@ -103,11 +105,12 @@ profileRouter.post('/profile', (req, res) => {
   res.json({ ok: true, profile: toApi(getProfileRow(profileId)!) });
 });
 
-/** POST /api/profile/parse { text } — keyless rule-based extraction from the caregiver's description. */
-profileRouter.post('/profile/parse', (req, res) => {
+/** POST /api/profile/parse { text } — LLM extraction when a key is set, else (or on failure) the rule parser. */
+profileRouter.post('/profile/parse', async (req, res) => {
   const text = typeof req.body?.text === 'string' ? req.body.text : '';
-  const draft = parseProfileSpeech(text);
-  res.json({ ok: true, engine: 'rules', draft, readBack: describeDraft(draft) });
+  const llmDraft = engines.decoder === 'hybrid' && text.trim() ? await parseProfileWithLlm(text) : null;
+  const draft = llmDraft ?? parseProfileSpeech(text);
+  res.json({ ok: true, engine: llmDraft ? 'llm' : 'rules', draft, readBack: describeDraft(draft) });
 });
 
 /** POST /api/profile/demo — the demo speaker Murugan (reused if it already exists). */

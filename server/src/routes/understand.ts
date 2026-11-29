@@ -8,7 +8,9 @@ import { arms, localMinutes, repo } from '../services.js';
 import { buildSttContext } from '../stt/context.js';
 import { transcribe } from '../stt/index.js';
 import { SttError } from '../stt/types.js';
-import { understandText, UnknownProfileError } from '../understand.js';
+import { engines } from '../config.js';
+import { llmDecode } from '../decoder/llm.js';
+import { understand, UnknownProfileError } from '../understand.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 const OUTCOMES: Outcome[] = ['spoken_auto', 'confirmed', 'picked', 'rejected', 'retry', 'emergency'];
@@ -37,7 +39,9 @@ understandRouter.post('/understand', upload.single('audio'), async (req, res, ne
       sttEngine = stt.engine;
       sttMs = stt.ms;
     }
-    const r = understandText({ repo, arms }, { profileId, heardText, sessionId, localMinutes: localMinutes(req.body.localTime), sttEngine });
+    const replyLang = typeof req.body.replyLang === 'string' && /^(ta|hi|en)$/.test(req.body.replyLang) ? req.body.replyLang : undefined;
+    const llm = engines.decoder === 'hybrid' ? llmDecode : null;
+    const r = await understand({ repo, arms, llm }, { profileId, heardText, sessionId, localMinutes: localMinutes(req.body.localTime), sttEngine, replyLang });
     log.info('understand', {
       utteranceId: r.utteranceId, sttEngine, sttMs, decoder: r.decoderEngine, decodeMs: r.decodeMs,
       route: r.route, top: r.candidates[0]?.meaningEn, confidence: r.candidates[0]?.confidence, emergency: r.emergency,
@@ -57,7 +61,8 @@ understandRouter.post('/understand', upload.single('audio'), async (req, res, ne
 
 /** POST /api/feedback { utteranceId, phraseId | null, outcome, correctedText? } */
 understandRouter.post('/feedback', (req, res, next) => {
-  const { utteranceId, phraseId, outcome, correctedText } = (req.body ?? {}) as Record<string, unknown>;
+  const { utteranceId, phraseId, outcome, correctedText, freeText } = (req.body ?? {}) as Record<string, unknown>;
+  const ft = freeText as { en?: unknown; native?: unknown } | undefined;
   if (!Number.isInteger(utteranceId) || !OUTCOMES.includes(outcome as Outcome)) {
     return res.status(400).json({ ok: false, error: 'bad_request', detail: `need integer utteranceId and outcome in ${OUTCOMES.join('|')}` });
   }
@@ -69,6 +74,7 @@ understandRouter.post('/feedback', (req, res, next) => {
         phraseId: Number.isInteger(phraseId) ? (phraseId as number) : null,
         outcome: outcome as Outcome,
         correctedText: typeof correctedText === 'string' ? correctedText : undefined,
+        freeText: ft && typeof ft.en === 'string' ? { en: ft.en, native: typeof ft.native === 'string' ? ft.native : undefined } : undefined,
       },
     );
     log.info('feedback', { utteranceId, outcome, phraseId: r.phraseId, reward: r.reward, learned: r.learned });

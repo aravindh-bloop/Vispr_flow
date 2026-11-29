@@ -2,12 +2,13 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VERSION, config, engines, missingKeyWarnings } from './config.js';
+import { VERSION, config, engines, llmModel, missingKeyWarnings } from './config.js';
 import { db } from './db.js';
 import { log } from './log.js';
 import { transcribeRouter } from './routes/transcribe.js';
 import { understandRouter } from './routes/understand.js';
 import { profileRouter } from './routes/profile.js';
+import { ttsRouter } from './routes/tts.js';
 import { localModelStatus, warmUp } from './stt/local-whisper.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +22,11 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     version: VERSION,
     engines,
+    models: {
+      stt: engines.stt === 'wispr' ? 'wispr-flow' : config.whisperModel,
+      decoder: engines.decoder === 'hybrid' ? `${config.llmProvider}:${llmModel()} + phonetic` : 'phonetic',
+      tts: engines.tts === 'sarvam' ? `sarvam:${config.sarvamTtsModel}` : 'browser',
+    },
     localStt: localModelStatus(),
     db: db.open ? 'ready' : 'closed',
   });
@@ -29,6 +35,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api', transcribeRouter);
 app.use('/api', understandRouter);
 app.use('/api', profileRouter);
+app.use('/api', ttsRouter);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ ok: false, error: 'not_found' });
