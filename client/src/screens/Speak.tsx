@@ -7,7 +7,7 @@
  *                               → emergency screen
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Candidate, type Phrase, type UnderstandResponse } from '../api';
+import { api, type Candidate, type Lang, type Phrase, type UnderstandResponse } from '../api';
 import { chime } from '../audio/chime';
 import { RECORDER, useRecorder, type RecordingResult } from '../audio/recorder';
 import { speak, stopSpeaking, voicesAvailable } from '../audio/tts';
@@ -37,6 +37,13 @@ type View =
   | { k: 'done'; said: Said };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** Which phrase a feedback is about; AI free-text sentences carry their text so the server can save them as a phrase. */
+function feedbackTarget(item: Candidate | Phrase, replyLang: Lang): { phraseId: number | null; freeText?: { en: string; native?: string } } {
+  if (!('phraseId' in item)) return { phraseId: item.id };
+  if (item.freeText) return { phraseId: null, freeText: { en: item.meaningEn, native: item.texts[replyLang] } };
+  return { phraseId: item.phraseId };
+}
 
 export default function Speak() {
   const { profile, uiLang, replyLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go } = useApp();
@@ -73,8 +80,7 @@ export default function Speak() {
     (item: Candidate | Phrase, res: UnderstandResponse | null, outcome: 'picked' | 'confirmed') => {
       const text = phraseText(item, replyLang);
       void speak(text, replyLang);
-      const phraseId = 'phraseId' in item ? item.phraseId : item.id;
-      if (res) void api.feedback({ utteranceId: res.utteranceId, phraseId, outcome }).catch(() => undefined);
+      if (res) void api.feedback({ utteranceId: res.utteranceId, outcome, ...feedbackTarget(item, replyLang) }).catch(() => undefined);
       finish({ text, icon: item.icon, meaningEn: item.meaningEn, learned: Boolean(res) });
     },
     [replyLang, finish],
@@ -133,12 +139,12 @@ export default function Speak() {
       try {
         const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId });
         setView({ k: 'thinking', heard: stt.text });
-        handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine }));
+        handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang }));
       } catch {
         toRetry(null); // STT/server failure → tiles still work
       }
     });
-  }, [rec, profile, sessionId, handle, toRetry, uiLang]);
+  }, [rec, profile, sessionId, handle, toRetry, uiLang, replyLang]);
 
   // Pick: softly read the options, then cycle the highlight and listen for the speaker's "yes".
   const pickKey = view.k === 'pick' ? `${view.res.utteranceId}-${view.afterReject}` : null;
@@ -225,7 +231,7 @@ export default function Speak() {
 
   const onConfirm = (v: Extract<View, { k: 'spoken' }>) => {
     clearConfirm();
-    void api.feedback({ utteranceId: v.res.utteranceId, phraseId: v.cand.phraseId, outcome: 'confirmed' }).catch(() => undefined);
+    void api.feedback({ utteranceId: v.res.utteranceId, outcome: 'confirmed', ...feedbackTarget(v.cand, replyLang) }).catch(() => undefined);
     const prev = v.res.previous;
     if (prev && prev.route !== 'speak' && v.cand.confidence >= 0.8 && v.cand.confidence > prev.confidence) {
       setToast(`Understood faster than last time: ${pct(prev.confidence)} → ${pct(v.cand.confidence)}`);
@@ -237,7 +243,7 @@ export default function Speak() {
     clearConfirm();
     stopSpeaking();
     void api.feedback({ utteranceId: v.res.utteranceId, phraseId: v.cand.phraseId, outcome: 'rejected' }).catch(() => undefined);
-    const rest = v.res.candidates.filter((c) => c.phraseId !== v.cand.phraseId);
+    const rest = v.res.candidates.filter((c) => c !== v.cand);
     if (!rest.length) return toRetry(v.res);
     setHighlight(0);
     setView({ k: 'pick', res: v.res, cards: rest, afterReject: true });
@@ -328,7 +334,7 @@ export default function Speak() {
           <div className="flex w-full flex-col gap-4">
             <p className="text-center text-[32px] font-bold"><Bilingual k="didYouMean" lang={uiLang} /></p>
             {view.cards.map((c, i) => (
-              <CandidateCard key={c.phraseId} item={c} lang={replyLang} highlighted={i === highlight} onClick={() => choose(c, view.res, 'picked')} />
+              <CandidateCard key={c.phraseId ?? `free-${i}`} item={c} lang={replyLang} highlighted={i === highlight} onClick={() => choose(c, view.res, 'picked')} />
             ))}
             <p className="text-center text-[24px] opacity-75">
               <Bilingual k="sayYes" lang={uiLang} />

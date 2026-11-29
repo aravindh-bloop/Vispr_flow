@@ -43,6 +43,29 @@ Then open http://localhost:3000.
    Emergency keywords (வலி / dard / help / மூச்சு / saans / fell …) are flagged in any script, and the emergency
    phrase (keyword match, or any emergency phrase at ≥ 0.35 confidence) is always card 1.
 
+## Cloud engines (optional keys)
+
+Every step works keyless; a key only *adds* quality, and any cloud failure (timeout, bad key, refusal, invalid
+output) falls back to the local engine for that request. The engine banner always shows what is active.
+
+| Step | Keyless | With a key | Key / settings |
+|---|---|---|---|
+| Speech → text | Whisper (on server) | Wispr Flow REST, with the speaker's languages, names, learned variants and conversation as context | `WISPR_API_KEY` |
+| Meaning | Phonetic decoder + bandit | **Hybrid:** an LLM proposes 3 readings (incl. open-ended sentences like *"tell Karthik to bring my glasses"*), fused with the phonetic scores | `LLM_PROVIDER=gemini\|openai` + `GEMINI_API_KEY` / `OPENAI_API_KEY` |
+| Setup parsing | Rule-based parser | LLM extraction to JSON | same as above |
+| Voice | Browser `speechSynthesis` | Sarvam text-to-speech | `SARVAM_API_KEY` |
+
+**Hybrid fusion:** an LLM reading that matches a phrase scores `0.6·LLM + 0.4·phonetic`; a new free-text sentence
+scores `0.85·LLM` (ungrounded, so penalised). Confirming a free-text sentence saves it as a custom phrase, so next
+time the keyless decoder knows it too. **Medical safety:** anything about pain, medicine, doses, breathing or a body
+part is capped at 0.79, so it is never auto-spoken: the speaker always confirms. Emergency words still trigger
+the emergency flow. The LLM gets the phrase bank, this speaker's 30 most recent confirmed (heard → meant) pairs,
+routine, local time, the last 6 conversation turns and the phonetic top 3, and returns schema-validated JSON
+(Gemini `responseJsonSchema` / OpenAI Responses `json_schema` strict, then zod). Requests to OpenAI use `store: false`.
+
+Models, endpoints and timeouts are configurable (see `.env.example`); defaults follow the providers' current docs:
+`gemini-3.8-flash`, `gpt-6-luna`, Sarvam `bulbul:v3`.
+
 ## How Vispr Flow learns
 
 Vispr Flow uses **a contextual bandit with safe exploration: the first guess is always the best-known answer;

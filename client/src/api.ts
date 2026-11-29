@@ -9,6 +9,7 @@ export type Health = {
   ok: boolean;
   version: string;
   engines: Engines;
+  models?: { stt: string; decoder: string; tts: string };
   localStt: 'ready' | 'loading' | 'unavailable';
 };
 
@@ -60,13 +61,16 @@ export type Phrase = {
 };
 
 export type Candidate = {
-  phraseId: number;
+  /** null for an open-ended AI sentence that isn't in the phrase bank yet. */
+  phraseId: number | null;
   text: string;
   meaningEn: string;
   confidence: number;
   icon: string | null;
   isEmergency: boolean;
   texts: PhraseTexts;
+  freeText: boolean;
+  medicalCapped: boolean;
 };
 export type Route = 'speak' | 'pick' | 'retry';
 export type UnderstandResponse = {
@@ -74,6 +78,7 @@ export type UnderstandResponse = {
   utteranceId: number;
   heardText: string;
   sttEngine: string;
+  decoderEngine: 'phonetic' | 'hybrid';
   candidates: Candidate[];
   route: Route;
   emergency: boolean;
@@ -111,16 +116,18 @@ export const api = {
     // Local Whisper on CPU can take a while on long utterances; the server caps it at 45 s.
     return request<TranscribeResponse>('/api/transcribe', { method: 'POST', body: form }, 60_000);
   },
-  understandText: (args: { text: string; profileId: number; sessionId?: string; sttEngine?: string }) => {
+  understandText: (args: { text: string; profileId: number; sessionId?: string; sttEngine?: string; replyLang?: Lang }) => {
     const form = new FormData();
     form.append('text', args.text);
     form.append('profileId', String(args.profileId));
     form.append('localTime', localTime());
     if (args.sessionId) form.append('sessionId', args.sessionId);
     if (args.sttEngine) form.append('sttEngine', args.sttEngine);
-    return request<UnderstandResponse>('/api/understand', { method: 'POST', body: form });
+    if (args.replyLang) form.append('replyLang', args.replyLang);
+    // Hybrid decoding may wait on the LLM (server caps it with LLM_TIMEOUT_MS, then falls back).
+    return request<UnderstandResponse>('/api/understand', { method: 'POST', body: form }, 30_000);
   },
-  feedback: (body: { utteranceId: number; phraseId: number | null; outcome: Outcome; correctedText?: string }) =>
+  feedback: (body: { utteranceId: number; phraseId: number | null; outcome: Outcome; correctedText?: string; freeText?: { en: string; native?: string } }) =>
     request<{ ok: boolean; learned: boolean; phraseId: number | null; reward: number | null }>('/api/feedback', json(body)),
   profile: (id?: number) => request<{ ok: boolean; profile: Profile }>(`/api/profile${id ? `?id=${id}` : ''}`),
   saveProfile: (p: ProfileInput) => request<{ ok: boolean; profile: Profile }>('/api/profile', json(p)),

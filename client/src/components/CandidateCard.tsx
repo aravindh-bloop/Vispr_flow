@@ -2,7 +2,7 @@ import type { Candidate, Lang, Phrase } from '../api';
 import { buzz } from '../haptics';
 
 type Props = {
-  item: Pick<Candidate, 'icon' | 'texts' | 'meaningEn' | 'isEmergency'> | Phrase;
+  item: Pick<Candidate, 'icon' | 'texts' | 'meaningEn' | 'isEmergency'> & Partial<Pick<Candidate, 'freeText'>> | Phrase;
   lang: Lang;
   highlighted?: boolean;
   onClick: () => void;
@@ -35,6 +35,7 @@ export function CandidateCard({ item, lang, highlighted, onClick, confidence, co
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <span className={`block font-bold ${compact ? 'text-[28px]' : 'text-[34px]'} leading-tight`}>{main}</span>
         {main !== item.meaningEn && <span className={`block opacity-80 ${compact ? 'text-[22px]' : 'text-[24px]'}`}>{item.meaningEn}</span>}
+        {'freeText' in item && item.freeText && <span className="block text-[20px] opacity-70">✨ AI suggestion — new sentence</span>}
       </span>
       {confidence !== undefined && <span className="text-[20px] opacity-70">{Math.round(confidence * 100)}%</span>}
     </button>
