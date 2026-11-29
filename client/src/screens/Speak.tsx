@@ -7,7 +7,7 @@
  *                               → emergency screen
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Candidate, type Lang, type Phrase, type UnderstandResponse } from '../api';
+import { api, type Candidate, type Lang, type Phrase, type PhraseTexts, type UnderstandResponse } from '../api';
 import { chime } from '../audio/chime';
 import { RECORDER, useRecorder, type RecordingResult } from '../audio/recorder';
 import { speak, stopSpeaking, voicesAvailable } from '../audio/tts';
@@ -16,7 +16,10 @@ import { BigButton } from '../components/BigButton';
 import { CandidateCard, phraseText } from '../components/CandidateCard';
 import { EngineBanner } from '../components/EngineBanner';
 import { LangToggle } from '../components/LangToggle';
-import { ListeningRing } from '../components/ListeningRing';
+import { ContextChip } from '../components/ContextChip';
+import { ListeningRing, type RingMode } from '../components/ListeningRing';
+import { loadRecent, pushRecent, RecentPhrases, type RecentItem } from '../components/RecentPhrases';
+import { sendOrQueue } from '../offline';
 import { MicHelp } from '../components/MicHelp';
 import { ReasoningPanel } from '../components/ReasoningPanel';
 import { TilesGrid } from '../components/TilesGrid';
@@ -29,7 +32,7 @@ const CONFIRM_WINDOW_MS = 8000;
 const CYCLE_MS = 2500;
 const DONE_MS = 5000;
 
-type Said = { text: string; icon: string | null; meaningEn: string; learned: boolean };
+type Said = { text: string; icon: string | null; meaningEn: string; learned: boolean; phraseId?: number | null; texts?: PhraseTexts };
 type View =
   | { k: 'idle'; note?: string }
   | { k: 'listening' }
@@ -79,16 +82,18 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
     confirmTimer.current = null;
   };
 
+  const [recent, setRecent] = useState<RecentItem[]>(() => (profile ? loadRecent(profile.id) : []));
   const finish = useCallback(
     (said: Said) => {
       failures.current = 0;
       fatigue.success();
+      if (profile && said.texts) setRecent(pushRecent(profile.id, { phraseId: said.phraseId ?? null, meaningEn: said.meaningEn, icon: said.icon, texts: said.texts }));
       setCaregiverText('');
       setView({ k: 'done', said });
       refreshPhrases();
       onSaid?.(said);
     },
-    [refreshPhrases, onSaid],
+    [refreshPhrases, onSaid, profile],
   );
 
   /** Speak a phrase to the listener in the reply language and log the choice. */
@@ -99,7 +104,8 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
       // Which card (1-based) was chosen — drives the clarity score. Tiles after a miss have no rank.
       const rank = res && 'phraseId' in item ? res.candidates.indexOf(item) + 1 || undefined : undefined;
       if (res) void api.feedback({ utteranceId: res.utteranceId, outcome, rank, ...feedbackTarget(item, replyLang) }).catch(() => undefined);
-      finish({ text, icon: item.icon, meaningEn: item.meaningEn, learned: Boolean(res) });
+      const phraseId = 'phraseId' in item ? item.phraseId : item.id;
+      finish({ text, icon: item.icon, meaningEn: item.meaningEn, learned: Boolean(res), phraseId, texts: item.texts });
     },
     [replyLang, finish, ttsVolume],
   );
@@ -251,6 +257,13 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
   if (!profile) return null;
 
   const listening = rec.state === 'recording' || rec.state === 'armed';
+  const ringMode: RingMode = rec.state === 'armed' ? 'armed' : rec.state === 'recording' ? 'recording' : rec.state === 'processing' || view.k === 'thinking' ? 'busy' : 'ready';
+  /** Repeat a recent phrase: spoken now, logged like a tile tap (queued if offline). */
+  const sayRecent = (r: RecentItem) => {
+    void speak(r.texts[replyLang] ?? r.meaningEn, replyLang, { volume: ttsVolume });
+    if (r.phraseId) void sendOrQueue('/api/tile', { profileId: profile.id, phraseId: r.phraseId });
+    setRecent(pushRecent(profile.id, r));
+  };
   const onMic = () => {
     if (rec.state === 'armed') {
       autoPaused.current = true; // tap while auto-listen waits = pause it
@@ -277,7 +290,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
     if (prev && prev.route !== 'speak' && v.cand.confidence >= 0.8 && v.cand.confidence > prev.confidence) {
       setToast(`Understood faster than last time: ${pct(prev.confidence)} → ${pct(v.cand.confidence)}`);
     }
-    finish({ text: phraseText(v.cand, replyLang), icon: v.cand.icon, meaningEn: v.cand.meaningEn, learned: true });
+    finish({ text: phraseText(v.cand, replyLang), icon: v.cand.icon, meaningEn: v.cand.meaningEn, learned: true, phraseId: v.cand.phraseId, texts: v.cand.texts });
   };
 
   const onWrong = (v: Extract<View, { k: 'spoken' }>) => {
@@ -311,25 +324,30 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
       {!embedded && (
         <>
           <EngineBanner />
-          <header className="flex flex-col gap-3 px-5 pt-4">
-            <div className="flex items-center justify-between">
-              <h1 className="text-[32px] font-extrabold">Vispr Flow · {profile.name}</h1>
+          <header className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-5 pt-4">
+            <div className="flex items-center gap-3">
+              <img src="/icons/icon.svg" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
+              <h1 className="min-w-0 flex-1 leading-tight">
+                <span className="block text-[20px] font-semibold opacity-70">Vispr Flow</span>
+                <span className="block text-[32px] font-extrabold [overflow-wrap:break-word]">{profile.name}</span>
+              </h1>
             </div>
+            <ContextChip routine={profile.routine} />
             <LangToggle value={replyLang} onChange={setReplyLang} />
           </header>
         </>
       )}
 
       {rec.noisy && listening && (
-        <div className="mx-5 mt-3 rounded-3xl bg-warn px-5 py-3 text-ink">
+        <div className="mx-5 mt-3 rounded-3xl bg-warn px-5 py-3 text-on-bright">
           <Bilingual k="tooNoisy" lang={uiLang} className="font-bold" />
         </div>
       )}
 
-      <main className="flex flex-1 flex-col items-center gap-5 px-5 py-5">
+      <main className="@container mx-auto flex w-full max-w-3xl flex-1 flex-col items-center gap-5 px-5 py-5">
         {(view.k === 'idle' || view.k === 'listening' || view.k === 'thinking' || view.k === 'done') && (
           <>
-            <ListeningRing active={listening} level={rec.level} onClick={onMic} disabled={rec.state === 'processing' || view.k === 'thinking'}>
+            <ListeningRing mode={ringMode} level={rec.level} onClick={onMic} disabled={rec.state === 'processing' || view.k === 'thinking'}>
               {rec.state === 'armed' ? (
                 <Bilingual k="waitingForVoice" lang={uiLang} />
               ) : listening ? (
@@ -353,7 +371,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
               {rec.error && <MicHelp error={rec.error} lang={uiLang} onRetry={onMic} onTiles={() => go('tiles')} />}
             </div>
             {view.k === 'done' && (
-              <div className="w-full rounded-3xl bg-panel p-6 text-center">
+              <div className="w-full animate-enter rounded-3xl bg-panel p-6 text-center">
                 <div className="text-[64px]" aria-hidden>{view.said.icon}</div>
                 <p className="text-[40px] font-extrabold leading-tight">{view.said.text}</p>
                 {view.said.text !== view.said.meaningEn && <p className="text-[28px] opacity-80">{view.said.meaningEn}</p>}
@@ -364,7 +382,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         )}
 
         {view.k === 'spoken' && (
-          <div className="flex w-full flex-col gap-5">
+          <div className="flex w-full animate-enter flex-col gap-5">
             <div className="rounded-3xl bg-panel p-6 text-center">
               <div className="text-[72px]" aria-hidden>{view.cand.icon}</div>
               <p className="text-[40px] font-extrabold leading-tight">{phraseText(view.cand, replyLang)}</p>
@@ -382,7 +400,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         )}
 
         {view.k === 'pick' && (
-          <div className="flex w-full flex-col gap-4">
+          <div className="flex w-full animate-enter flex-col gap-4">
             <p className="text-center text-[32px] font-bold"><Bilingual k="didYouMean" lang={uiLang} /></p>
             {view.cards.map((c, i) => (
               <CandidateCard key={c.phraseId ?? `free-${i}`} item={c} lang={replyLang} highlighted={i === highlight} onClick={() => choose(c, view.res, 'picked')} />
@@ -398,7 +416,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         )}
 
         {view.k === 'retry' && (
-          <div className="flex w-full flex-col gap-4">
+          <div className="flex w-full animate-enter flex-col gap-4">
             <p className="text-center text-[30px] font-bold">
               <Bilingual k={view.serverDown ? 'serverDown' : view.res?.heardText.trim() ? 'notKnownYet' : 'sayAgain'} lang={uiLang} />
             </p>
@@ -413,7 +431,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
                   id="caregiver-text"
                   value={caregiverText}
                   onChange={(e) => setCaregiverText(e.target.value)}
-                  className="min-h-20 rounded-2xl bg-paper px-4 text-[30px] text-ink"
+                  className="min-h-20 rounded-2xl border-2 border-paper/30 bg-white px-4 text-[30px] text-on-bright"
                   placeholder="e.g. I want coffee"
                 />
                 <div className="grid grid-cols-2 gap-3">
@@ -437,6 +455,10 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
 
         {(view.k === 'spoken' || view.k === 'pick' || (view.k === 'retry' && view.res)) && (
           <ReasoningPanel res={view.res!} lang={uiLang} open={settings.showReasoning} />
+        )}
+
+        {view.k === 'idle' && !embedded && rec.state !== 'recording' && (
+          <RecentPhrases items={recent} lang={replyLang} uiLang={uiLang} onSay={sayRecent} />
         )}
 
         {view.k === 'idle' && !embedded && (

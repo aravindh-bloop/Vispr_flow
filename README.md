@@ -157,7 +157,11 @@ habitual slurred forms each). First-guess accuracy:
    languages are translated automatically and flagged for checking. Without one, they fall back to the English meaning.
 10. **How it decided:** under every result, an expandable panel shows what was heard, its phonetic form, each
     card's sound match, context boost, learned reliability and (with an AI key) the AI/phonetic split and medical cap.
-11. **Installable:** add it to the home screen (web app manifest + icons). Screen readers get the right language for
+11. **Look:** a high-contrast dark theme (default) and a light theme for outdoors or low vision, plus three text
+    sizes (Settings → Look). Fonts are bundled. On the Speak screen, the mic colour shows its state (yellow = ready,
+    blue = waiting for voice, red = listening). A chip shows when a meal or medicine is due, and **Recently said**
+    repeats a phrase with one tap. New users see a three-step welcome.
+12. **Installable:** add it to the home screen (web app manifest + icons). Screen readers get the right language for
     Tamil and Hindi text. If a screen ever fails to render, a fallback keeps Tiles and SOS one tap away.
 
 `/dev/stt` is a diagnostic page that shows the raw transcription, the engine used and the latency.
@@ -226,6 +230,7 @@ implemented from their published descriptions.
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) `onnxruntime-node` 1.21 | Model inference | MIT |
 | Express 4, better-sqlite3 11, multer 2, zod 3 | Server, storage, uploads, validation | MIT |
 | React 19, Vite 6, Tailwind CSS 4 | Client | MIT |
+| [Noto Sans, Noto Sans Tamil, Noto Sans Devanagari](https://fonts.google.com/noto) via `@fontsource-variable` 5.3 | Bundled fonts, so Tamil and Hindi render the same on every device, offline | OFL-1.1 |
 | TypeScript 5, Vitest 3, tsx, concurrently | Tooling | Apache-2.0 / MIT |
 | Marsaglia & Tsang (2000), *A simple method for generating gamma variables* | Beta sampling for Thompson sampling | algorithm |
 | Jaro–Winkler similarity; Thompson (1933) sampling | Decoder / bandit | algorithms |

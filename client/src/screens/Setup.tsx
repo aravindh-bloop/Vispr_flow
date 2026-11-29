@@ -29,7 +29,7 @@ type Step =
   | { k: 'review' }
   | { k: 'starters'; phrases: Phrase[]; i: number; heard?: string; error?: string };
 
-const input = 'min-h-20 w-full rounded-2xl bg-paper px-4 text-[28px] text-ink';
+const input = 'min-h-20 w-full rounded-2xl border-2 border-paper/30 bg-white px-4 text-[28px] text-on-bright';
 const card = 'flex flex-col gap-3 rounded-3xl bg-panel p-5';
 
 export default function Setup() {
@@ -46,6 +46,8 @@ export default function Setup() {
       : { name: null, family: [], languages: [], routine: [] },
   );
   const [saved, setSaved] = useState<Profile | null>(null);
+  // First run (no speaker on this device yet): a welcome card before the form.
+  const [welcome, setWelcome] = useState(!current && !editing);
   const [field, setField] = useState<Field | null>(null);
   const [fieldNote, setFieldNote] = useState<string | null>(null);
   const [caregiver, setCaregiver] = useState({ name: editing?.caregiverName ?? '', phone: editing?.caregiverPhone ?? '' });
@@ -232,11 +234,47 @@ export default function Setup() {
     <div className="flex min-h-full flex-col">
       <EngineBanner />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-5 py-6">
-        <h1 className="text-[36px] font-extrabold">{editing ? `Edit ${editing.name}` : 'Set up a speaker'}</h1>
-        {error && <p className="rounded-2xl bg-danger px-4 py-3 text-ink">{error}</p>}
+        {!welcome && <h1 className="text-[36px] font-extrabold">{editing ? `Edit ${editing.name}` : 'Set up a speaker'}</h1>}
+        {error && <p className="rounded-2xl bg-danger px-4 py-3 text-on-bright">{error}</p>}
         {rec.error && <MicHelp error={rec.error} lang="en" onRetry={() => void rec.start()} onTiles={() => setStep({ k: 'intro', typing: true })} altLabel="⌨️ Type instead" />}
 
-        {step.k === 'intro' && (
+        {step.k === 'intro' && welcome && (
+          <section className="flex animate-enter flex-col gap-5">
+            <div className="flex flex-col items-center gap-3 rounded-3xl bg-panel px-5 py-8 text-center">
+              <img src="/icons/icon.svg" alt="" className="h-24 w-24 rounded-3xl" />
+              <h1 className="text-[40px] font-extrabold leading-tight">Welcome to Vispr Flow</h1>
+              <p className="text-[24px] opacity-85">
+                For people whose speech is hard to understand. They speak; Vispr Flow works out what they mean and says it clearly — in Tamil, Hindi or English.
+              </p>
+            </div>
+            <ol className="flex flex-col gap-3">
+              {[
+                ['🗣️', 'Describe the speaker', 'Name, family, languages, meal and medicine times — by voice or typing.'],
+                ['🎓', 'Teach a few phrases', 'They say 10 everyday phrases; Vispr Flow learns their way of speaking.'],
+                ['🎤', 'Tap and speak', 'It speaks for them, shows picture cards when unsure, and gets better every day.'],
+              ].map(([icon, title, body], i) => (
+                <li key={title} className="flex items-start gap-4 rounded-3xl bg-panel p-4">
+                  <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-panel-2 text-[32px]">{icon}</span>
+                  <span className="min-w-0">
+                    <span className="block text-[26px] font-bold">
+                      {i + 1}. {title}
+                    </span>
+                    <span className="block text-[20px] opacity-80">{body}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <BigButton className="min-h-28 text-[32px]" onClick={() => setWelcome(false)}>
+              Set up a speaker
+            </BigButton>
+            <BigButton variant="secondary" onClick={() => void loadDemo()}>
+              ▶ Try the demo speaker (Murugan)
+            </BigButton>
+            <p className="text-center text-[18px] opacity-60">No account needed. Works without internet keys; speech stays on this Vispr Flow server.</p>
+          </section>
+        )}
+
+        {step.k === 'intro' && !welcome && (
           <>
             <p className="text-[30px] font-bold">{PROMPT}</p>
             <p className="text-[24px] opacity-75">For example: {EXAMPLE}</p>
@@ -259,7 +297,7 @@ export default function Setup() {
             {step.typing ? (
               <div className={card}>
                 <label htmlFor="describe" className="text-[26px] font-bold">Type it instead</label>
-                <textarea id="describe" value={typed} onChange={(e) => setTyped(e.target.value)} rows={4} className="rounded-2xl bg-paper p-4 text-[26px] text-ink" />
+                <textarea id="describe" value={typed} onChange={(e) => setTyped(e.target.value)} rows={4} className="rounded-2xl border-2 border-paper/30 bg-white p-4 text-[26px] text-on-bright" />
                 <BigButton disabled={!typed.trim()} onClick={() => void parse(typed)}>Read it</BigButton>
               </div>
             ) : (
