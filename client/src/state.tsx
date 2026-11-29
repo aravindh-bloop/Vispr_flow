@@ -6,10 +6,10 @@ import { kv } from './idb';
 import { asLang } from './i18n';
 import { flushQueue, useOnline } from './offline';
 
-export type Screen = 'speak' | 'setup' | 'settings' | 'phrases' | 'tiles' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
+export type Screen = 'speak' | 'setup' | 'settings' | 'phrases' | 'tiles' | 'pain' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
 
 const PATHS: Record<Screen, string> = {
-  speak: '/', setup: '/setup', settings: '/settings', phrases: '/phrases', tiles: '/tiles', conversation: '/conversation',
+  speak: '/', setup: '/setup', settings: '/settings', phrases: '/phrases', tiles: '/tiles', pain: '/pain', conversation: '/conversation',
   progress: '/progress', emergency: '/emergency', 'dev-stt': '/dev/stt',
 };
 
@@ -23,6 +23,8 @@ export type Settings = {
   theme: 'dark' | 'light';
   /** Whole-interface size: 1 = default (text ≥ 28 px), up to 1.3. */
   textScale: 1 | 1.15 | 1.3;
+  /** Meal and medicine reminders from the routine (spoken once, then a card until answered). */
+  reminders: boolean;
 };
 
 /** Theme and size live on <html> so every screen (and the error fallback) follows them. */
@@ -33,7 +35,7 @@ export function applyLook(s: Pick<Settings, 'theme' | 'textScale'>): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'light' ? '#ffffff' : '#0b0f14');
 }
 const SETTINGS_KEY = 'vf.settings';
-const DEFAULT_SETTINGS: Settings = { autoListen: false, showReasoning: false, theme: 'dark', textScale: 1 };
+const DEFAULT_SETTINGS: Settings = { autoListen: false, showReasoning: false, theme: 'dark', textScale: 1, reminders: true };
 export function loadSettings(): Settings {
   try {
     return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };

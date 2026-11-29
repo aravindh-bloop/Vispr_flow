@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { queue } from './idb';
 
-export type QueuedAction = { path: '/api/tile' | '/api/alert' | '/api/feedback'; body: Record<string, unknown>; at: string };
+export type QueuedAction = { path: '/api/tile' | '/api/alert' | '/api/feedback' | '/api/care/log'; body: Record<string, unknown>; at: string };
 
 async function post(path: string, body: unknown): Promise<Response> {
   return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });

@@ -145,7 +145,21 @@ export type Progress = {
   needsPractice: { phraseId: number; meaningEn: string; texts: PhraseTexts; icon: string | null; misses: number; heardSamples: string[] }[];
 };
 
+export type CareRoutine = { key: string; type: 'meal' | 'medicine'; name: string; time: string; status: 'taken' | 'skipped' | 'snoozed' | null; at: string | null };
+export type CareState = {
+  ok: boolean;
+  date: string;
+  routine: CareRoutine[];
+  adherence: { date: string; taken: number; due: number }[];
+  pain: { area: string; level: number | null; date: string; at: string }[];
+};
+
 export const api = {
+  care: (profileId: number, date: string) => request<CareState>(`/api/care?profileId=${profileId}&date=${date}`),
+  careSummary: (profileId: number, date: string, clarity: number | null, attempts: number) =>
+    request<{ ok: boolean; text: string }>(`/api/care/summary?profileId=${profileId}&date=${date}&clarity=${clarity ?? ''}&attempts=${attempts}`),
+  backupUrl: (profileId: number) => `/api/profile/${profileId}/backup`,
+  importProfile: (backup: unknown) => request<{ ok: boolean; profile: Profile; detail?: string }>('/api/profile/import', json(backup), 30_000),
   health: () => request<Health>('/api/health'),
   transcribe: ({ audio, profileId, sessionId, lang }: TranscribeArgs) => {
     const form = new FormData();

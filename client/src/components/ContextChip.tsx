@@ -1,6 +1,8 @@
 /** Shows when a meal or medicine is due (±45 min) — the same routine context the decoder boosts. */
 import { useEffect, useState } from 'react';
 import type { RoutineItem } from '../api';
+import { localDate } from '../care';
+import { routineKey } from './ReminderCard';
 
 const WINDOW_MIN = 45;
 
@@ -21,7 +23,7 @@ export function dueRoutine(routine: RoutineItem[], now = new Date()): RoutineIte
   return best?.r ?? null;
 }
 
-export function ContextChip({ routine }: { routine: RoutineItem[] }) {
+export function ContextChip({ routine, profileId }: { routine: RoutineItem[]; profileId: number }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);
@@ -29,11 +31,18 @@ export function ContextChip({ routine }: { routine: RoutineItem[] }) {
   }, []);
   const due = dueRoutine(routine, now);
   if (!due) return null;
+  let status: string | undefined;
+  try {
+    status = (JSON.parse(localStorage.getItem(`vf.care.${profileId}.${localDate(now)}`) ?? '{}') as Record<string, string>)[routineKey(due)];
+  } catch {
+    status = undefined;
+  }
   const what = due.type === 'medicine' ? due.name ?? 'Medicine' : due.label ?? 'Meal';
   return (
     <p className="inline-flex items-center gap-2 self-start rounded-full bg-panel-2 px-4 py-1 text-[22px] font-semibold" aria-live="polite">
       <span aria-hidden>{due.type === 'medicine' ? '💊' : '🍚'}</span>
       {what} time · {due.time}
+      {status === 'taken' && <span className="font-bold"> · ✓ {due.type === 'medicine' ? 'taken' : 'done'}</span>}
     </p>
   );
 }

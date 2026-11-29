@@ -8,6 +8,8 @@ import Progress from './screens/Progress';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import Phrases from './screens/Phrases';
 import Settings from './screens/Settings';
+import Pain from './screens/Pain';
+import { ReminderCard } from './components/ReminderCard';
 import { AppProvider, useApp } from './state';
 
 function Screens() {
@@ -23,6 +25,7 @@ function Screens() {
   if (screen === 'setup' || !profile) return <Setup />;
   if (screen === 'emergency') return <Emergency />;
   if (screen === 'tiles') return <Tiles />;
+  if (screen === 'pain') return <Pain />;
   if (screen === 'conversation') return <Conversation />;
   if (screen === 'progress') return <Progress />;
   if (screen === 'settings') return <Settings />;
@@ -30,10 +33,17 @@ function Screens() {
   return <Speak />;
 }
 
+/** Reminders appear over the everyday screens, never over setup, settings or an emergency. */
+function Reminders() {
+  const { screen, profile } = useApp();
+  return profile && ['speak', 'tiles', 'conversation', 'progress'].includes(screen) ? <ReminderCard /> : null;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
       <AppProvider>
+        <Reminders />
         <Screens />
       </AppProvider>
     </ErrorBoundary>
