@@ -28,7 +28,8 @@ understandRouter.post('/understand', upload.single('audio'), async (req, res, ne
 
   try {
     let heardText = typed ?? '';
-    let sttEngine = 'typed';
+    // Client may transcribe first (to show the heard text early) and then send text + the engine it used.
+    let sttEngine = typeof req.body.sttEngine === 'string' && /^(local-whisper|wispr-flow|tile|typed)$/.test(req.body.sttEngine) ? req.body.sttEngine : 'typed';
     let sttMs = 0;
     if (req.file) {
       const stt = await transcribe(new Uint8Array(req.file.buffer), buildSttContext(profileId, sessionId));

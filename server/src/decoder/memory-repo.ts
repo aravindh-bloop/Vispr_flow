@@ -65,6 +65,9 @@ export class MemoryRepo implements Repo {
   getUtterance(id: number) {
     return this.utterances.get(id);
   }
+  recentUtterances(profileId: number, limit: number) {
+    return [...this.utterances.values()].filter((u) => u.profileId === profileId).reverse().slice(0, limit);
+  }
   setUtteranceOutcome(id: number, outcome: Outcome) {
     const u = this.utterances.get(id);
     if (u) u.outcome = outcome;

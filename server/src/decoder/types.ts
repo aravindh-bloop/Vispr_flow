@@ -74,6 +74,8 @@ export interface Repo {
   lastListenerTurn(sessionId: string): string | undefined;
   createUtterance(u: Omit<UtteranceRecord, 'id' | 'outcome'>): number;
   getUtterance(id: number): UtteranceRecord | undefined;
+  /** Most recent first. */
+  recentUtterances(profileId: number, limit: number): UtteranceRecord[];
   setUtteranceOutcome(id: number, outcome: Outcome): void;
   addBanditEvents(events: BanditEvent[]): void;
   getBanditEvents(utteranceId: number): BanditEvent[];

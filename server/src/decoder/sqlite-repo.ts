@@ -101,6 +101,12 @@ export class SqliteRepo implements Repo {
       topPhraseId: r.top_phrase_id, confidence: r.confidence, outcome: r.outcome,
     };
   }
+  recentUtterances(profileId: number, limit: number): UtteranceRecord[] {
+    return (this.db.prepare('SELECT * FROM utterances WHERE profile_id = ? ORDER BY id DESC LIMIT ?').all(profileId, limit) as UtteranceRow[]).map((r) => ({
+      id: r.id, profileId: r.profile_id, heardText: r.heard_text ?? '', engineStt: r.engine_stt, engineDecoder: r.engine_decoder,
+      topPhraseId: r.top_phrase_id, confidence: r.confidence, outcome: r.outcome,
+    }));
+  }
   setUtteranceOutcome(id: number, outcome: Outcome): void {
     this.db.prepare('UPDATE utterances SET outcome = ? WHERE id = ?').run(outcome, id);
   }
