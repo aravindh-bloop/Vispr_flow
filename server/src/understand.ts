@@ -1,6 +1,6 @@
 import type { Rng } from './bandit/rng.js';
 import type { ArmStore } from './bandit/store.js';
-import { decode, type Candidate, type DecodeResult, type Route } from './decoder/phonetic.js';
+import { decode, type Candidate, type DecodeResult, type Exploration, type Route } from './decoder/phonetic.js';
 import type { Repo } from './decoder/types.js';
 
 export type UnderstandDeps = { repo: Repo; arms: ArmStore; rng?: Rng };
@@ -10,6 +10,8 @@ export type UnderstandArgs = {
   sessionId?: string;
   localMinutes: number;
   sttEngine?: string;
+  /** Offline simulation only; production uses the default ('alternatives'). */
+  exploration?: Exploration;
 };
 
 export type UnderstandResult = {
@@ -46,6 +48,7 @@ export function understandText(deps: UnderstandDeps, args: UnderstandArgs): Unde
     arms: deps.arms,
     rng: deps.rng,
     policy: 'bandit',
+    exploration: args.exploration,
   });
 
   const top = result.candidates[0];

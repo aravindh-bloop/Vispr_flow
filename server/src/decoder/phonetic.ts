@@ -7,10 +7,12 @@
  *  2. evidence    — chance-corrected similarity: (sim − 0.45) / 0.55. Unrelated texts score ≈0.48 by chance
  *                   (measured on the phrase bank), so only similarity above that is evidence.
  *  3. context     — time-of-day / routine, frequency, listener's question  (×0.7 … ×1.4)
- *  4. bandit      — Beta posterior per (phrase, context): mean for confidence, Thompson sample for ranking
+ *  4. bandit      — Beta posterior per (phrase, context). Safe exploration: card 1 is always the best-known
+ *                   answer (posterior mean); Thompson sampling orders only the alternative cards 2–3
  *  5. calibration — softmax(T = 0.15) over the top-8 pool × the phrase's own evidence × (0.6 + 0.4·posterior mean),
  *                   so a weak best match never looks certain and nothing auto-speaks before it's been confirmed
  *  6. route       — ≥ 0.80 speak · 0.50–0.80 pick · < 0.50 retry (decided on posterior means only)
+ *  7. emergency   — keyword in any script, or an emergency phrase with confidence ≥ 0.35 → that phrase is card 1
  */
 import { contextPrefix, simBucket } from '../bandit/context.js';
 import { defaultRng, type Rng } from '../bandit/rng.js';
@@ -40,6 +42,7 @@ export const DECODER = {
 
 /** bandit = Phase 2B (default); fixed = Phase 2 weight baseline; none = phonetics + context only. */
 export type DecodePolicy = 'bandit' | 'fixed' | 'none';
+export type Exploration = 'alternatives' | 'full' | 'none';
 export type Route = 'speak' | 'pick' | 'retry';
 
 export type Match = {
@@ -88,8 +91,11 @@ export type DecodeInput = {
   arms?: ArmStore;
   rng?: Rng;
   policy?: DecodePolicy;
-  /** false = rank by posterior mean (greedy). Diagnostic ablation only; production always explores. */
-  explore?: boolean;
+  /**
+   * How the bandit orders cards. Production: 'alternatives' (card 1 by posterior mean, cards 2–3 Thompson-sampled).
+   * 'full' (Thompson for every card) and 'none' (all by posterior mean) exist for the offline simulation.
+   */
+  exploration?: Exploration;
 };
 
 // Phrase texts repeat across requests; cache their syllabified forms (bounded).
@@ -201,25 +207,45 @@ export function decode(input: DecodeInput): DecodeResult {
   const topConfidence = byConfidence[0].confidence;
   const route = routeFor(topConfidence);
 
-  // 5. ranking: exploration only when we are *not* about to auto-speak.
-  let ordered: (typeof withConf[number] & { theta: number | null })[];
-  let explored = false;
-  if (policy === 'bandit' && route !== 'speak' && input.explore !== false) {
+  // 5. ranking.
+  type Ranked = (typeof withConf)[number] & { theta: number | null };
+  const exploration: Exploration = policy === 'bandit' ? (input.exploration ?? 'alternatives') : 'none';
+  // Best-known answer: highest posterior-mean score (when we auto-speak, exactly the most confident phrase).
+  const bestKnown = route === 'speak' ? byConfidence[0] : [...withConf].sort((a, b) => b.meanScore - a.meanScore)[0];
+  const sampled = (cs: typeof withConf): Ranked[] => {
     // Thompson score uses evidence as its similarity term.
-    const inputs = withConf.map((c) => ({ ...c, phraseId: c.phrase.id, similarity: c.evidence, rawSimilarity: c.similarity, prior: c.prior.multiplier, priorInfo: c.prior }));
-    ordered = thompsonRank(input.arms!, input.profileId, inputs, rng).map((c) => ({ ...c, similarity: c.rawSimilarity, prior: c.priorInfo }));
-    explored = ordered[0].phrase.id !== byConfidence[0].phrase.id;
-  } else {
-    ordered = byConfidence.map((c) => ({ ...c, theta: c.posterior?.mean ?? null }));
-  }
+    const inputs = cs.map((c) => ({ ...c, phraseId: c.phrase.id, similarity: c.evidence, rawSimilarity: c.similarity, prior: c.prior.multiplier, priorInfo: c.prior }));
+    return thompsonRank(input.arms!, input.profileId, inputs, rng).map((c) => ({ ...c, similarity: c.rawSimilarity, prior: c.priorInfo }));
+  };
+  const byMean = (cs: typeof withConf): Ranked[] => cs.map((c) => ({ ...c, theta: c.posterior?.mean ?? null }));
 
-  // Guardrail: when an emergency keyword fires, the best emergency phrase is never below rank 3.
-  if (keyword) {
-    const idx = ordered.findIndex((c) => c.phrase.isEmergency);
-    if (idx >= DECODER.TOP_N) {
-      const [e] = ordered.splice(idx, 1);
-      ordered.splice(DECODER.TOP_N - 1, 0, e);
-    }
+  let ordered: Ranked[];
+  if (exploration === 'full' && route !== 'speak') {
+    ordered = sampled(withConf);
+  } else if (exploration === 'alternatives') {
+    // Card 1 never explores; cards 2–3 are Thompson-sampled from the rest of the pool.
+    ordered = [...byMean([bestKnown]), ...sampled(withConf.filter((c) => c !== bestKnown))];
+  } else {
+    ordered = byMean(route === 'speak' ? byConfidence : [bestKnown, ...byConfidence.filter((c) => c !== bestKnown)]);
+  }
+  const meanOrder = [bestKnown, ...byConfidence.filter((c) => c !== bestKnown)].slice(0, DECODER.TOP_N).map((c) => c.phrase.id).join();
+  const explored = ordered.slice(0, DECODER.TOP_N).map((c) => c.phrase.id).join() !== meanOrder;
+
+  // 7. Emergency override: the emergency phrase goes to card 1, above everything else.
+  //    Keyword → the phrase containing that keyword (வலி → "I am in pain"), preferring is_emergency phrases;
+  //    otherwise the most confident is_emergency phrase at ≥ 0.35.
+  const containsKeyword = (c: Ranked) =>
+    Boolean(keyword) && [c.phrase.textNative ?? '', c.phrase.meaningEn].some((t) => formOf(t).compact.includes(keyword!));
+  const byConf = (a: Ranked, b: Ranked) => b.confidence - a.confidence;
+  const forced =
+    ordered.filter((c) => containsKeyword(c) && c.phrase.isEmergency).sort(byConf)[0] ??
+    ordered.filter((c) => containsKeyword(c)).sort(byConf)[0] ??
+    ordered.filter((c) => c.phrase.isEmergency && c.confidence >= DECODER.EMERGENCY_PHRASE_MIN_CONF).sort(byConf)[0];
+  let finalRoute = route;
+  if (forced && ordered[0] !== forced) {
+    ordered = [forced, ...ordered.filter((c) => c !== forced)];
+    // Never auto-speak a phrase other than the one whose confidence earned the speak route.
+    if (finalRoute === 'speak' && forced.phrase.id !== byConfidence[0].phrase.id) finalRoute = 'pick';
   }
 
   const candidates: Candidate[] = ordered.slice(0, DECODER.TOP_N).map((c, i) => ({
@@ -239,9 +265,9 @@ export function decode(input: DecodeInput): DecodeResult {
     rank: i + 1,
   }));
 
-  const emergencyPhrase = candidates.find((c) => c.isEmergency && c.confidence >= DECODER.EMERGENCY_PHRASE_MIN_CONF);
-  const emergencyReason = keyword ? `keyword "${keyword}"` : emergencyPhrase ? `phrase "${emergencyPhrase.meaningEn}"` : undefined;
-  return done({ candidates, route, topConfidence: round(topConfidence), emergency: Boolean(emergencyReason), emergencyReason, explored });
+  const emergencyPhrase = forced?.phrase.isEmergency && forced.confidence >= DECODER.EMERGENCY_PHRASE_MIN_CONF ? forced : undefined;
+  const emergencyReason = keyword ? `keyword "${keyword}"` : emergencyPhrase ? `phrase "${emergencyPhrase.phrase.meaningEn}"` : undefined;
+  return done({ candidates, route: finalRoute, topConfidence: round(topConfidence), emergency: Boolean(emergencyReason), emergencyReason, explored });
 }
 
 function round(x: number): number {

@@ -11,8 +11,11 @@
  * | Update    | online, right after each feedback event (with forgetting)                  |
  *
  * Phonetics says how *similar* a sound is to a phrase; the bandit learns how *reliable* that
- * match is for this speaker in this context. Sampling (explore) only reorders cards; the
- * auto-speak decision uses the posterior mean, so exploration never speaks an unconfirmed guess.
+ * match is for this speaker in this context.
+ *
+ * Safe exploration (see decoder/phonetic.ts): card 1 is always the best-known answer, scored with the
+ * posterior mean (meanScore); thompsonRank() only orders the alternative cards 2–3. The speak/pick/retry
+ * decision also uses posterior means, so exploration never changes what gets spoken.
  */
 import { GLOBAL_KEY } from './context.js';
 import { sampleBeta, type Rng } from './rng.js';
