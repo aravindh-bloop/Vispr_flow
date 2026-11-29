@@ -21,6 +21,8 @@ const EXAMPLE = '“His name is Murugan, wife Lakshmi, son Karthik, speaks Tamil
 const STARTERS = ['I want water', 'I want food', 'I need the toilet', 'I am in pain', 'I need my medicine', 'Yes', 'No', 'I need help', 'I am tired', 'Thank you'];
 const ALL_LANGS: Lang[] = ['ta', 'en', 'hi'];
 
+type Field = 'name' | 'family' | 'languages' | 'routine';
+
 type Step =
   | { k: 'intro'; typing: boolean }
   | { k: 'busy'; label: string }
@@ -44,6 +46,8 @@ export default function Setup() {
       : { name: null, family: [], languages: [], routine: [] },
   );
   const [saved, setSaved] = useState<Profile | null>(null);
+  const [field, setField] = useState<Field | null>(null);
+  const [fieldNote, setFieldNote] = useState<string | null>(null);
   const [caregiver, setCaregiver] = useState({ name: editing?.caregiverName ?? '', phone: editing?.caregiverPhone ?? '' });
   const [error, setError] = useState<string | null>(null);
 
@@ -60,11 +64,43 @@ export default function Setup() {
     }
   };
 
-  // Caregiver description, or the speaker's starter phrase — one recorder, routed by step.
+  // Re-speak one field on the review cards: only that field is replaced by what's parsed.
+  const fieldLabel: Record<Field, string> = { name: 'name', family: 'family names', languages: 'languages', routine: 'meal or medicine times' };
+  const applyField = async (field: Field, text: string) => {
+    const { draft: parsed } = await api.parseProfile(text);
+    let patch: Partial<ProfileDraft> | null = null;
+    if (field === 'name') {
+      // A bare name ("Murugan") is fine too: strip lead-ins and take up to 3 words.
+      const bare = text.replace(/^(his|her|the)?\s*(name\s*(is)?)\s*/i, '').replace(/[.,!?]+$/g, '').trim().split(/\s+/).slice(0, 3).join(' ');
+      const name = parsed.name ?? (bare ? bare[0].toUpperCase() + bare.slice(1) : null);
+      if (name) patch = { name };
+    } else if (parsed[field].length > 0) {
+      patch = { [field]: parsed[field] } as Partial<ProfileDraft>;
+    }
+    const updated = patch !== null;
+    if (patch) setDraft((d) => ({ ...d, ...patch }));
+    setFieldNote(updated ? `Heard “${text}” — ${fieldLabel[field]} updated.` : `Heard “${text}”, but couldn't find ${fieldLabel[field]} in it. Please try again or type it.`);
+    void speak(updated ? `${fieldLabel[field]} updated` : `Sorry, I couldn't find the ${fieldLabel[field]}`, 'en');
+  };
+
+  // Caregiver description, a single field, or the speaker's starter phrase — one recorder, routed by step.
   useEffect(() => {
     rec.onResult(async (r) => {
       if (!r.speechDetected) {
         setError('No speech heard. Try again, or type instead.');
+        setField(null);
+        return;
+      }
+      if (step.k === 'review' && field) {
+        const target = field;
+        setField(null);
+        setFieldNote('Listening back…');
+        try {
+          const stt = await api.transcribe({ audio: r.wav, lang: [caregiverLang] });
+          await applyField(target, stt.text.trim());
+        } catch (e) {
+          setFieldNote(e instanceof Error ? e.message : String(e));
+        }
         return;
       }
       if (step.k === 'starters') {
@@ -157,6 +193,31 @@ export default function Setup() {
     } else setStep({ ...step, i: step.i + 1, heard: undefined, error: undefined });
   };
 
+  /** 🎤 on a card: re-say just that field. (A plain function, not a component, so it isn't remounted each render.) */
+  const fieldMic = (f: Field) => {
+    const active = field === f && (rec.state === 'recording' || rec.state === 'armed');
+    return (
+      <BigButton
+        variant={active ? 'danger' : 'secondary'}
+        className="shrink-0 px-4 text-[22px]"
+        disabled={rec.state === 'processing' || (field !== null && field !== f)}
+        aria-label={`Say the ${fieldLabel[f]} again`}
+        onClick={() => {
+          setError(null);
+          if (active) {
+            rec.stop();
+            return;
+          }
+          setField(f);
+          setFieldNote(null);
+          void rec.start();
+        }}
+      >
+        {active ? '⏹ Done' : '🎤 Say'}
+      </BigButton>
+    );
+  };
+
   // ---------- helpers for the editable cards ----------
   const setFamily = (i: number, patch: Partial<FamilyMember>) =>
     setDraft((d) => ({ ...d, family: d.family.map((f, j) => (j === i ? { ...f, ...patch } : f)) }));
@@ -225,27 +286,44 @@ export default function Setup() {
         {step.k === 'review' && (
           <>
             <p className="text-[28px] font-bold">{editing ? 'Change anything below.' : 'Is this right? Fix anything below.'}</p>
+            <p className="text-[20px] opacity-75">Type to fix a card, or tap 🎤 Say on a card to say just that part again.</p>
+            {fieldNote && (
+              <p className="rounded-2xl bg-panel p-3 text-[24px]" aria-live="polite">
+                {fieldNote}
+              </p>
+            )}
             {typed && <p className="text-[22px] italic opacity-60">Heard: “{typed}”</p>}
 
             <section className={card}>
-              <label htmlFor="name" className="text-[26px] font-bold">Name</label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="name" className="text-[26px] font-bold">Name</label>
+                {fieldMic('name')}
+              </div>
               <input id="name" className={input} value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             </section>
 
             <section className={card}>
-              <h2 className="text-[26px] font-bold">Family</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[26px] font-bold">Family</h2>
+                {fieldMic('family')}
+              </div>
               {draft.family.map((f, i) => (
-                <div key={i} className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto] gap-2">
-                  <input aria-label="Family member name" className={input} value={f.name} onChange={(e) => setFamily(i, { name: e.target.value })} />
-                  <input aria-label="Relation" className={input} value={f.relation} onChange={(e) => setFamily(i, { relation: e.target.value })} />
-                  <BigButton variant="secondary" aria-label={`Remove ${f.name}`} onClick={() => setDraft({ ...draft, family: draft.family.filter((_, j) => j !== i) })}>✗</BigButton>
+                <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
+                  <input aria-label="Family member name" placeholder="Name" className={input} value={f.name} onChange={(e) => setFamily(i, { name: e.target.value })} />
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                    <input aria-label="Relation" placeholder="Relation (wife, son…)" className={`${input} min-w-0`} value={f.relation} onChange={(e) => setFamily(i, { relation: e.target.value })} />
+                    <BigButton variant="secondary" className="px-5" aria-label={`Remove ${f.name}`} onClick={() => setDraft({ ...draft, family: draft.family.filter((_, j) => j !== i) })}>✗</BigButton>
+                  </div>
                 </div>
               ))}
               <BigButton variant="secondary" onClick={() => setDraft({ ...draft, family: [...draft.family, { name: '', relation: 'family' }] })}>+ Add family member</BigButton>
             </section>
 
             <section className={card}>
-              <h2 className="text-[26px] font-bold">Languages {draft.languages[0] && <span className="opacity-70">(main: {LANG_NAMES[draft.languages[0] as Lang] ?? draft.languages[0]})</span>}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="min-w-0 text-[26px] font-bold">Languages {draft.languages[0] && <span className="opacity-70">(main: {LANG_NAMES[draft.languages[0] as Lang] ?? draft.languages[0]})</span>}</h2>
+                {fieldMic('languages')}
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {ALL_LANGS.map((l) => (
                   <button
@@ -253,7 +331,7 @@ export default function Setup() {
                     type="button"
                     aria-pressed={draft.languages.includes(l)}
                     onClick={() => toggleLang(l)}
-                    className={`min-h-20 rounded-2xl text-[28px] font-bold ${draft.languages.includes(l) ? 'bg-paper text-ink' : 'border-2 border-paper/40'}`}
+                    className={`min-h-20 min-w-0 rounded-2xl px-1 text-[24px] font-bold ${draft.languages.includes(l) ? 'bg-paper text-ink' : 'border-2 border-paper/40'}`}
                   >
                     {LANG_NAMES[l]}
                   </button>
@@ -262,7 +340,10 @@ export default function Setup() {
             </section>
 
             <section className={card}>
-              <h2 className="text-[26px] font-bold">Meals and medicines</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="min-w-0 text-[26px] font-bold">Meals and medicines</h2>
+                {fieldMic('routine')}
+              </div>
               {draft.routine.map((r, i) => (
                 <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
                   <div className="grid grid-cols-[auto_1fr] items-center gap-2">
@@ -274,9 +355,9 @@ export default function Setup() {
                       onChange={(e) => setRoutine(i, r.type === 'meal' ? { label: e.target.value } : { name: e.target.value })}
                     />
                   </div>
-                  <div className="grid grid-cols-[1fr_auto] gap-2">
-                    <input aria-label="Time" type="time" className={input} value={r.time} onChange={(e) => setRoutine(i, { time: e.target.value })} />
-                    <BigButton variant="secondary" aria-label="Remove" onClick={() => setDraft({ ...draft, routine: draft.routine.filter((_, j) => j !== i) })}>✗</BigButton>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                    <input aria-label="Time" type="time" className={`${input} min-w-0`} value={r.time} onChange={(e) => setRoutine(i, { time: e.target.value })} />
+                    <BigButton variant="secondary" className="px-5" aria-label="Remove" onClick={() => setDraft({ ...draft, routine: draft.routine.filter((_, j) => j !== i) })}>✗</BigButton>
                   </div>
                 </div>
               ))}
