@@ -25,10 +25,10 @@ that, start-up takes seconds and works offline.
 2. Tap the big yellow button and say **"thanni venum"** (*I want water*) slowly, pausing if you like. It waits through
    pauses and stops 4 s after you finish. Murugan's slurred *"tha nni"* is already learned, so it is **spoken aloud
    in Tamil** with ✓ / ✗ buttons.
-3. Say something it is less sure of, such as **"saapaadu"** or **"maathirai"**. You get **three big cards**. Pick
-   the right one: it is spoken and learned.
-4. Say the same thing again. The confidence rises; once it crosses 80% it is spoken straight away with
-   *"Understood faster than last time: 62% → 88%"*.
+3. Say something it is less sure of, such as **"saapaadu"** (*food*), **"aama"** (*yes*) or **"illa"** (*no*). You
+   get **three big cards**. Pick the right one: it is spoken and learned.
+4. Say the same thing again. The confidence rises; once it crosses 80% it is spoken straight away, with a toast such
+   as *"Understood faster than last time: 72% → 84%"*.
 5. Try **"vali"** (*pain*): the emergency countdown starts, with a giant CANCEL. Then open **Tiles**,
    **Conversation** and **Progress** from the bottom bar.
 
