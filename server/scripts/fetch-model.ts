@@ -5,7 +5,7 @@
 import { env, pipeline } from '@huggingface/transformers';
 
 const modelsDir = process.env.MODELS_DIR ?? '/models';
-const model = process.env.WHISPER_MODEL ?? 'Xenova/whisper-base';
+const model = process.env.WHISPER_MODEL ?? 'Xenova/whisper-small';
 
 env.cacheDir = modelsDir;
 env.allowLocalModels = true;

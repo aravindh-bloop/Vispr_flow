@@ -2,12 +2,15 @@
  * Reads optional environment and decides which engine runs each step.
  * Nothing here may throw: every key is optional and the local engine is always the fallback.
  */
-export const VERSION = '0.1.0';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const VERSION = '0.2.0';
 
 export type LlmProvider = 'gemini' | 'openai' | 'none';
 export type SttEngine = 'local' | 'wispr';
 export type DecoderEngine = 'phonetic' | 'hybrid';
-export type TtsEngine = 'browser' | 'sarvam';
+export type TtsEngine = 'browser' | 'piper' | 'sarvam';
 
 function str(name: string): string | undefined {
   const v = process.env[name]?.trim();
@@ -40,7 +43,7 @@ export const config = {
   port: Number(str('PORT') ?? 3000) || 3000,
   dataDir: str('DATA_DIR') ?? '/data',
   modelsDir: str('MODELS_DIR') ?? '/models',
-  whisperModel: str('WHISPER_MODEL') ?? 'Xenova/whisper-base',
+  whisperModel: str('WHISPER_MODEL') ?? 'Xenova/whisper-small',
   wisprApiKey: str('WISPR_API_KEY'),
   // REST endpoint per https://api-docs.wisprflow.ai/rest_api_transcribe (Bearer auth).
   wisprApiUrl: str('WISPR_API_URL') ?? 'https://platform-api.wisprflow.ai/api/v1/dash/api',
@@ -62,6 +65,18 @@ export const config = {
   /** none | low | medium | high — "none" keeps decoding inside the timeout. */
   openaiReasoningEffort: str('OPENAI_REASONING_EFFORT') ?? 'none',
 
+  // Offline neural voices (Piper), installed in the Docker image. https://github.com/OHF-Voice/piper1-gpl
+  piperPython: str('PIPER_PYTHON') ?? '/opt/piper/bin/python',
+  piperWorker: str('PIPER_WORKER') ?? 'server/piper/worker.py',
+  piperVoicesDir: str('PIPER_VOICES_DIR') ?? `${str('MODELS_DIR') ?? '/models'}/piper`,
+  piperVoices: {
+    ta: str('PIPER_VOICE_TA') ?? 'ta_IN-google-medium',
+    hi: str('PIPER_VOICE_HI') ?? 'hi_IN-pratham-medium',
+    en: str('PIPER_VOICE_EN') ?? 'en_GB-alba-medium',
+  } as Record<string, string>,
+  /** Speaker id for multi-speaker voices (the Tamil voice has 40). */
+  piperSpeakerTa: num('PIPER_SPEAKER_TA', 0, 0, 1000),
+  piperTimeoutMs: num('PIPER_TIMEOUT_MS', 15_000, 1000, 60_000),
   sarvamApiKey: str('SARVAM_API_KEY'),
   // https://docs.sarvam.ai/api-reference-docs/text-to-speech/convert (api-subscription-key auth)
   sarvamTtsUrl: str('SARVAM_TTS_URL') ?? 'https://api.sarvam.ai/text-to-speech',
@@ -100,10 +115,20 @@ export function llmModel(): string | null {
   return config.llmProvider === 'gemini' ? config.geminiModel : config.openaiModel;
 }
 
+/** Piper is usable when its Python runtime and at least one voice are present (installed in the Docker image). */
+export function piperAvailable(): boolean {
+  try {
+    return fs.existsSync(config.piperPython) && fs.existsSync(config.piperWorker) &&
+      Object.values(config.piperVoices).some((v) => fs.existsSync(path.join(config.piperVoicesDir, `${v}.onnx`)));
+  } catch {
+    return false;
+  }
+}
+
 export const engines: { stt: SttEngine; decoder: DecoderEngine; tts: TtsEngine } = {
   stt: config.wisprApiKey ? 'wispr' : 'local',
   decoder: llmReady() ? 'hybrid' : 'phonetic',
-  tts: config.sarvamApiKey ? 'sarvam' : 'browser',
+  tts: config.sarvamApiKey ? 'sarvam' : piperAvailable() ? 'piper' : 'browser',
 };
 
 /** Human-readable reasons a cloud engine is off, logged once at startup as warnings. */
@@ -117,6 +142,7 @@ export function missingKeyWarnings(): string[] {
         : `LLM_PROVIDER=${config.llmProvider} but its API key is missing: using phonetic decoder only`,
     );
   }
-  if (engines.tts === 'browser') w.push('SARVAM_API_KEY not set: using browser speechSynthesis');
+  if (engines.tts === 'piper') w.push('SARVAM_API_KEY not set: using local Piper voices');
+  if (engines.tts === 'browser') w.push('SARVAM_API_KEY not set and Piper not installed: using browser speechSynthesis');
   return w;
 }

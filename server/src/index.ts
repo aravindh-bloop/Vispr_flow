@@ -9,6 +9,7 @@ import { transcribeRouter } from './routes/transcribe.js';
 import { understandRouter } from './routes/understand.js';
 import { profileRouter } from './routes/profile.js';
 import { ttsRouter } from './routes/tts.js';
+import { warmUpPiper } from './tts/piper.js';
 import { alertRouter } from './routes/alert.js';
 import { conversationRouter } from './routes/conversation.js';
 import { careRouter } from './routes/care.js';
@@ -29,7 +30,7 @@ app.get('/api/health', (_req, res) => {
     models: {
       stt: engines.stt === 'wispr' ? 'wispr-flow' : config.whisperModel,
       decoder: engines.decoder === 'hybrid' ? `${config.llmProvider}:${llmModel()} + phonetic` : 'phonetic',
-      tts: engines.tts === 'sarvam' ? `sarvam:${config.sarvamTtsModel}` : 'browser',
+      tts: engines.tts === 'sarvam' ? `sarvam:${config.sarvamTtsModel}` : engines.tts === 'piper' ? `piper:${Object.values(config.piperVoices).join(',')}` : 'browser',
     },
     alerts: twilioConfigured() ? 'sms' : 'whatsapp-link',
     defaultCountryCode: config.defaultCountryCode,
@@ -79,4 +80,5 @@ app.listen(config.port, () => {
   log.info('server_listening', { port: config.port, version: VERSION, engines, localStt: localModelStatus() });
   for (const w of missingKeyWarnings()) log.warn('engine_fallback', { detail: w });
   warmUp();
+  warmUpPiper();
 });
