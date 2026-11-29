@@ -9,6 +9,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import Phrases from './screens/Phrases';
 import Settings from './screens/Settings';
 import Pain from './screens/Pain';
+import Train from './screens/Train';
 import { ReminderCard } from './components/ReminderCard';
 import { AppProvider, useApp } from './state';
 
@@ -26,6 +27,7 @@ function Screens() {
   if (screen === 'emergency') return <Emergency />;
   if (screen === 'tiles') return <Tiles />;
   if (screen === 'pain') return <Pain />;
+  if (screen === 'train') return <Train />;
   if (screen === 'conversation') return <Conversation />;
   if (screen === 'progress') return <Progress />;
   if (screen === 'settings') return <Settings />;

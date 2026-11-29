@@ -2,7 +2,7 @@
 export type Engines = {
   stt: 'local' | 'wispr';
   decoder: 'phonetic' | 'hybrid';
-  tts: 'browser' | 'sarvam';
+  tts: 'browser' | 'piper' | 'sarvam';
 };
 
 export type Health = {
@@ -74,8 +74,10 @@ export type Candidate = {
   texts: PhraseTexts;
   freeText: boolean;
   medicalCapped: boolean;
+  /** The transcript itself, spoken exactly as heard (route 'say'). */
+  asHeard?: boolean;
 };
-export type Route = 'speak' | 'pick' | 'retry';
+export type Route = 'speak' | 'pick' | 'say' | 'retry';
 export type ExplainCandidate = {
   phraseId: number;
   meaningEn: string;
@@ -170,7 +172,7 @@ export const api = {
     // Local Whisper on CPU can take a while on long utterances; the server caps it at 45 s.
     return request<TranscribeResponse>('/api/transcribe', { method: 'POST', body: form }, 60_000);
   },
-  understandText: (args: { text: string; profileId: number; sessionId?: string; sttEngine?: string; replyLang?: Lang }) => {
+  understandText: (args: { text: string; profileId: number; sessionId?: string; sttEngine?: string; replyLang?: Lang; spokenLang?: Lang }) => {
     const form = new FormData();
     form.append('text', args.text);
     form.append('profileId', String(args.profileId));
@@ -178,6 +180,7 @@ export const api = {
     if (args.sessionId) form.append('sessionId', args.sessionId);
     if (args.sttEngine) form.append('sttEngine', args.sttEngine);
     if (args.replyLang) form.append('replyLang', args.replyLang);
+    if (args.spokenLang) form.append('spokenLang', args.spokenLang);
     // Hybrid decoding may wait on the LLM (server caps it with LLM_TIMEOUT_MS, then falls back).
     return request<UnderstandResponse>('/api/understand', { method: 'POST', body: form }, 30_000);
   },
@@ -188,10 +191,11 @@ export const api = {
   demoProfile: () => request<{ ok: boolean; profile: Profile }>('/api/profile/demo', { method: 'POST' }),
   parseProfile: (text: string) => request<{ ok: boolean; draft: ProfileDraft; readBack: string }>('/api/profile/parse', json({ text })),
   phrases: (profileId: number) => request<{ ok: boolean; phrases: Phrase[] }>(`/api/phrases?profileId=${profileId}`),
-  recordStarter: (phraseId: number, audio: Blob) => {
+  recordStarter: (phraseId: number, audio: Blob, lang?: Lang) => {
     const form = new FormData();
     form.append('audio', audio, 'speech.wav');
-    return request<{ ok: boolean; heardText: string; engine: string; learned: boolean }>(`/api/phrases/${phraseId}/record`, { method: 'POST', body: form }, 60_000);
+    if (lang) form.append('lang', lang);
+    return request<{ ok: boolean; heardText: string; engine: string; learned: boolean; soundsLike?: string | null }>(`/api/phrases/${phraseId}/record`, { method: 'POST', body: form }, 60_000);
   },
   profiles: () => request<{ ok: boolean; profiles: Profile[] }>('/api/profiles'),
   deleteProfile: (id: number) => request<{ ok: boolean }>(`/api/profile/${id}`, { method: 'DELETE' }),

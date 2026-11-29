@@ -29,7 +29,9 @@ const VOLUME = { normal: 0.85, call: 1 } as const;
 type ChatTurn = { key: string; role: 'speaker' | 'listener'; text: string; translation?: string | null; icon?: string | null; meaningEn?: string; pending?: boolean };
 
 export default function Conversation() {
-  const { profile, uiLang, replyLang, setReplyLang, sessionId, go, health } = useApp();
+  const { profile, uiLang, sessionId, go, health } = useApp();
+  // The person the speaker is talking to may use another language (e.g. an English-speaking doctor).
+  const [listenerLang, setListenerLang] = useState<Lang>(uiLang);
   const rec = useRecorder();
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [speakerOpen, setSpeakerOpen] = useState(false);
@@ -40,7 +42,6 @@ export default function Conversation() {
   const captioningRef = useRef(false);
   captioningRef.current = captioning;
 
-  const listenerLang: Lang = replyLang; // the reply-language toggle is the listener's language
   const speakerLang: Lang = uiLang;
   const translationAvailable = health?.engines.decoder === 'hybrid';
 
@@ -133,7 +134,8 @@ export default function Conversation() {
     <div className="flex h-[100dvh] flex-col overflow-x-hidden">
       <EngineBanner />
       <ScreenHeader title="conversation" lang={uiLang}>
-        <LangToggle value={replyLang} onChange={setReplyLang} />
+        <span className="text-[20px] opacity-80">Listener speaks:</span>
+        <LangToggle value={listenerLang} onChange={setListenerLang} />
         <button
           type="button"
           role="switch"
@@ -191,7 +193,7 @@ export default function Conversation() {
 
       {speakerOpen && (
         <div className="max-h-[75dvh] shrink-0 overflow-y-auto border-t-4 border-accent bg-ink">
-          <Speak embedded onSaid={onSaid} ttsVolume={callMode ? VOLUME.call : VOLUME.normal} />
+          <Speak embedded onSaid={onSaid} ttsVolume={callMode ? VOLUME.call : VOLUME.normal} outLang={listenerLang} />
           <div className="px-5 pb-4">
             <BigButton variant="secondary" className="w-full" onClick={() => setSpeakerOpen(false)}>
               <Bilingual k="back" lang={uiLang} />

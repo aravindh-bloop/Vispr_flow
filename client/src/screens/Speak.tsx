@@ -22,7 +22,6 @@ import { loadRecent, pushRecent, RecentPhrases, type RecentItem } from '../compo
 import { sendOrQueue } from '../offline';
 import { MicHelp } from '../components/MicHelp';
 import { ReasoningPanel } from '../components/ReasoningPanel';
-import { TilesGrid } from '../components/TilesGrid';
 import { Toast } from '../components/Toast';
 import { fatigue } from '../fatigue';
 import { say } from '../i18n';
@@ -56,12 +55,15 @@ type SpeakProps = {
   embedded?: boolean;
   onSaid?: (said: Said) => void;
   ttsVolume?: number;
+  /** Inside Conversation: the listener's language (phrases are spoken in it). Defaults to the app language. */
+  outLang?: Lang;
 };
 
 export type { Said };
 
-export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: SpeakProps = {}) {
-  const { profile, uiLang, replyLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go, settings } = useApp();
+export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang }: SpeakProps = {}) {
+  const { profile, uiLang, replyLang: appLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go, settings } = useApp();
+  const replyLang: Lang = outLang ?? appLang;
   /** User tapped the ring while auto-listen was waiting: stay paused until they tap to speak again. */
   const autoPaused = useRef(false);
   const rec = useRecorder();
@@ -133,10 +135,12 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         go('emergency', { res });
         return;
       }
-      if (res.route === 'speak' && res.candidates[0]) {
+      if ((res.route === 'speak' || res.route === 'say') && res.candidates[0]) {
         const cand = res.candidates[0];
         setView({ k: 'spoken', res, cand });
-        void speak(phraseText(cand, replyLang), replyLang, { volume: ttsVolume });
+        // "Say what I heard": the speaker's own words, in the language they spoke.
+        if (cand.asHeard) void speak(cand.text, uiLang, { volume: ttsVolume });
+        else void speak(phraseText(cand, replyLang), replyLang, { volume: ttsVolume });
         clearConfirm();
         confirmTimer.current = setTimeout(() => {
           // No tap inside the window: recorded, not learned from.
@@ -154,7 +158,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
       void api.feedback({ utteranceId: res.utteranceId, phraseId: null, outcome: 'retry' }).catch(() => undefined);
       toRetry(res);
     },
-    [go, replyLang, toRetry],
+    [go, replyLang, uiLang, toRetry],
   );
 
   // Main recorder → transcribe → understand.
@@ -167,9 +171,9 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
       }
       setView({ k: 'thinking' });
       try {
-        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId });
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: [uiLang] });
         setView({ k: 'thinking', heard: stt.text });
-        handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang }));
+        handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang, spokenLang: uiLang }));
       } catch (err) {
         // Network failure (offline, server down, timeout) vs a server-side error: both leave the tiles working.
         const network = !navigator.onLine || (err instanceof Error && /fetch|network|abort|timeout/i.test(`${err.name} ${err.message}`));
@@ -296,7 +300,8 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
   const onWrong = (v: Extract<View, { k: 'spoken' }>) => {
     clearConfirm();
     stopSpeaking();
-    void api.feedback({ utteranceId: v.res.utteranceId, phraseId: v.cand.phraseId, outcome: 'rejected' }).catch(() => undefined);
+    // Rejecting the raw transcript says nothing about any phrase: log it as a retry.
+    void api.feedback({ utteranceId: v.res.utteranceId, phraseId: v.cand.phraseId, outcome: v.cand.asHeard ? 'retry' : 'rejected' }).catch(() => undefined);
     const rest = v.res.candidates.filter((c) => c !== v.cand);
     if (!rest.length) return toRetry(v.res);
     setHighlight(0);
@@ -333,7 +338,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
               </h1>
             </div>
             <ContextChip routine={profile.routine} profileId={profile.id} />
-            <LangToggle value={replyLang} onChange={setReplyLang} />
+            <LangToggle value={appLang} onChange={setReplyLang} />
           </header>
         </>
       )}
@@ -390,8 +395,11 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
           <div className="flex w-full animate-enter flex-col gap-5">
             <div className="rounded-3xl bg-panel p-6 text-center">
               <div className="text-[72px]" aria-hidden>{view.cand.icon}</div>
-              <p className="text-[40px] font-extrabold leading-tight">{phraseText(view.cand, replyLang)}</p>
-              {phraseText(view.cand, replyLang) !== view.cand.meaningEn && <p className="text-[28px] opacity-80">{view.cand.meaningEn}</p>}
+              {view.cand.asHeard && <p className="text-[22px] font-semibold opacity-75"><Bilingual k="saidAsHeard" lang={uiLang} /></p>}
+              <p className="text-[40px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={view.cand.asHeard ? uiLang : replyLang}>
+                {view.cand.asHeard ? view.cand.text : phraseText(view.cand, replyLang)}
+              </p>
+              {!view.cand.asHeard && phraseText(view.cand, replyLang) !== view.cand.meaningEn && <p className="text-[28px] opacity-80">{view.cand.meaningEn}</p>}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <BigButton className="min-h-28 bg-ok text-[36px]" onClick={() => onConfirm(view)}>
@@ -401,6 +409,16 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
                 ✗ <Bilingual k="wrong" lang={uiLang} />
               </BigButton>
             </div>
+            {view.cand.asHeard && view.res.candidates.length > 1 && (
+              <div className="flex flex-col gap-2">
+                <p className="text-center text-[24px] opacity-80"><Bilingual k="orDidYouMean" lang={uiLang} /></p>
+                <div className="grid grid-cols-2 gap-3">
+                  {view.res.candidates.slice(1).map((c, i) => (
+                    <CandidateCard key={c.phraseId ?? `alt-${i}`} item={c} lang={replyLang} compact onClick={() => { clearConfirm(); choose(c, view.res, 'picked'); }} />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -453,13 +471,36 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
                 </div>
               </div>
             )}
-            <p className="text-center text-[28px]"><Bilingual k="orTapTile" lang={uiLang} /></p>
-            <TilesGrid phrases={phrases} lang={replyLang} uiLang={uiLang} onPick={(p) => choose(p, view.res, 'picked')} onSos={() => go('emergency', { source: 'sos', res: null })} />
+            {!embedded && (
+              <BigButton variant="secondary" className="text-[26px]" onClick={() => go('tiles')}>
+                🖼️ <Bilingual k="tiles" lang={uiLang} />
+              </BigButton>
+            )}
           </div>
         )}
 
         {(view.k === 'spoken' || view.k === 'pick' || (view.k === 'retry' && view.res)) && (
           <ReasoningPanel res={view.res!} lang={uiLang} open={settings.showReasoning} />
+        )}
+
+        {view.k === 'idle' && !embedded && rec.state !== 'recording' && (
+          <button
+            type="button"
+            onClick={() => go('train')}
+            className="flex w-full items-center gap-4 rounded-3xl border-2 border-paper/15 bg-panel px-5 py-4 text-left active:scale-[0.99]"
+          >
+            <span aria-hidden className="text-[40px]">🎓</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[26px] font-bold leading-tight"><Bilingual k="trainVoice" lang={uiLang} /></span>
+              <span className="block text-[20px] opacity-80">
+                {phrases.filter((p) => p.learnedVariants > 0).length} of {phrases.length} phrases know your voice
+              </span>
+              <span className="mt-2 block h-2 overflow-hidden rounded-full bg-panel-2">
+                <span className="block h-full bg-accent" style={{ width: `${(phrases.filter((p) => p.learnedVariants > 0).length / Math.max(1, phrases.length)) * 100}%` }} />
+              </span>
+            </span>
+            <span aria-hidden className="text-[30px]">→</span>
+          </button>
         )}
 
         {view.k === 'idle' && !embedded && rec.state !== 'recording' && (

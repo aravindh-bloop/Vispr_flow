@@ -12,11 +12,13 @@ the listener, in the listener's language. It learns each speaker's own speech fr
 docker compose up
 ```
 
-Open **http://localhost:3000**. **No keys needed.** With no `.env`, everything runs on the local engine: Whisper on
-the server, our phonetic decoder, and the browser's voice. Keys are optional upgrades (see [Optional keys](#optional-keys)).
+Open **http://localhost:3000**. **No keys needed.** With no `.env`, everything runs on the local engine inside the
+container: Whisper speech recognition, our phonetic decoder, and offline neural voices (Piper) for Tamil, Hindi and
+English. Nothing needs installing on the computer or phone. Keys are optional upgrades (see [Optional keys](#optional-keys)).
 
-The first `docker compose up` builds the image and downloads the Whisper model once, which takes a few minutes. After
-that, start-up takes seconds and works offline.
+The first `docker compose up` builds the image and downloads the models once (Whisper-small ~240 MB, three voices
+~195 MB, the Piper runtime), which takes a few minutes; the image is about 1.8 GB. After that, start-up takes
+seconds and works offline.
 
 ## Try it in 60 seconds
 
@@ -29,8 +31,14 @@ that, start-up takes seconds and works offline.
    get **three big cards**. Pick the right one: it is spoken and learned.
 4. Say the same thing again. The confidence rises; once it crosses 80% it is spoken straight away, with a toast such
    as *"Understood faster than last time: 72% → 84%"*.
-5. Try **"vali"** (*pain*): the emergency countdown starts, with a giant CANCEL. Then open **Tiles**,
-   **Conversation** and **Progress** from the bottom bar.
+5. Say a whole sentence that isn't a saved phrase, such as **"நான் சாப்பிட போகிறேன்"** or **"I am going to eat
+   now"**. It is **said aloud as heard** in the language you spoke, with ✓ / ✗. Confirming ✓ saves it as one of
+   Murugan's phrases.
+6. Switch the language toggle to **English** or **हिंदी**. The whole Speak screen changes language, Whisper listens
+   in that language, and the voice answers in it. *"I want water"* or *"पानी चाहिए"* is understood as the same
+   phrase as *"தண்ணி வேணும்"*.
+7. Try **"vali"** (*pain*): the emergency countdown starts, with a giant CANCEL. Then open **Tiles**,
+   **Conversation** and **Progress** from the bottom bar, or **🎓 Train my voice** on the home screen.
 
 ## Architecture
 
@@ -43,7 +51,7 @@ that, start-up takes seconds and works offline.
  │ Speak · Cards · Tiles · SOS · Conversation  │            │ Phonetic decoder: transliterate → syllables →      │
  │ Progress · Setup                            │◀─JSON──────┤   weighted distance → chance correction → context  │
  │                                             │ candidates │   → contextual bandit → calibrated confidence      │
- │ TTS: Sarvam (key) or browser speechSynthesis│ + route    │        │  (+ LLM readings fused, when keyed)         │
+ │ Voice: /api/tts (Sarvam key, else Piper)    │ + route    │        │  (+ LLM readings fused, when keyed)         │
  │ IndexedDB cache + offline action queue      │            │ Learning: variants + bandit arms (SQLite /data)    │
  └────────────────────────────────────────────┘            │ Emergency: Twilio SMS (key) or WhatsApp link       │
                                                             └──────────────────────────────────────────────────────┘
@@ -51,9 +59,9 @@ that, start-up takes seconds and works offline.
 
 | Step | Local engine (default, keyless) | Cloud engine (if key set) |
 |---|---|---|
-| Speech → text | Whisper `Xenova/whisper-base` (quantized) in Node via transformers.js; model baked into the image | Wispr Flow REST API with `language`, `context.dictionary_context`, `context.conversation` |
+| Speech → text | Whisper `Xenova/whisper-small` (8-bit) in Node via transformers.js, decoding in the language selected in the app; model baked into the image | Wispr Flow REST API with `language`, `context.dictionary_context`, `context.conversation` |
 | Meaning | Phonetic decoder + contextual bandit | LLM (Gemini or OpenAI, strict JSON) **fused** with the phonetic scores |
-| Voice | Browser `speechSynthesis` (ta-IN / hi-IN / en-IN) | Sarvam text-to-speech |
+| Voice | Piper neural voices on the server (`ta_IN-google-medium`, `hi_IN-pratham-medium`, `en_GB-alba-medium`), ~0.1 s per sentence; the browser voice only if the server can't be reached | Sarvam text-to-speech (Piper on any error) |
 | Emergency alert | WhatsApp click-to-chat link with location | Twilio SMS |
 | Storage, learning, tiles, progress | SQLite on the server, IndexedDB in the browser | same |
 
@@ -94,6 +102,23 @@ error (timeout, bad key, refusal, invalid output) falls back to it for that requ
   round trip, the request contracts for every cloud API, progress metrics, and offline alert parity. End-to-end runs in
   headless Chromium with a fake microphone.
 
+### Choosing the speech model (measured)
+
+We compared Whisper sizes on 16 sentences (6 Tamil, 6 English, 4 Hindi), each spoken **clean** and **degraded**
+(slowed 30%, muffled, background noise) as a rough stand-in for slurred speech. Test speech was generated with the
+Piper voices, so this is **not** dysarthric speech; it shows relative model quality, not real-world accuracy.
+
+| Model | Tamil character errors | Hindi | English | Time per sentence (CPU) | Size |
+|---|---|---|---|---|---|
+| whisper-base (before) | 21–26% | 89–93% (wrote Urdu script) | 2% | ~0.9 s | ~80 MB |
+| **whisper-small (now)** | **10–13%** | **15–18%** | 2% | ~2.3 s | ~240 MB |
+| whisper-large-v3-turbo | 16–20% | 1% | 2% | ~4.4 s | 1.1 GB |
+
+Whisper now also decodes in the **language selected in the app**. Before, it was always told the speaker's first
+language, so English speech for a Tamil speaker came out as Tamil-script nonsense. Through the whole pipeline on the
+same clips: saved phrases are spoken in all three languages, new sentences are said as heard, and pain words
+(வலி, दर्द, pain) start the emergency countdown.
+
 ### How it learns (contextual bandit)
 
 | RL term | In Vispr Flow |
@@ -128,10 +153,17 @@ habitual slurred forms each). First-guess accuracy:
 1. **Setup (caregiver):** describe the speaker by voice or by typing, e.g. *"His name is Murugan, wife Lakshmi, son
    Karthik, speaks Tamil and English, lunch at 1, BP tablet at 8."* Fix anything on the big cards by typing, or tap
    🎤 Say on one card to re-say just that part (only that field changes). Add an emergency contact. Then have the speaker say 10 starter phrases; each becomes a confirmed sample of their voice.
-2. **Speak:** tap once and speak. Use the reply-language toggle (தமிழ் / English / हिंदी) to choose what the listener hears.
-   - **Confident (≥ 80%):** spoken aloud. Tap ✓ within 8 s to teach it.
-   - **Unsure (50–80%):** three cards. Tap one, or say your "yes" when the right one lights up.
-   - **Lost (< 50%):** "say it again" plus tiles. After two misses the caregiver can say or type the meaning, and it is learned.
+2. **Speak:** tap once and speak. The language toggle (தமிழ் / English / हिंदी) sets the app's language: the screen,
+   the language Whisper listens for, and the voice. Every result is **said aloud**.
+   - **A saved phrase, confidently (≥ 80%, or said word for word):** spoken. Tap ✓ within 8 s to teach it.
+   - **A clear sentence that isn't a saved phrase:** **said as heard**, with ✓ / ✗ and up to two likely phrases
+     underneath. ✓ saves it as a new phrase.
+   - **Unsure between phrases (50–80%, short sounds):** three cards. Tap one, or say your "yes" when it lights up.
+   - **Nothing clear:** "say it again", with one button to Tiles. After two misses the caregiver can say or type
+     the meaning, and it is learned.
+   - **🎓 Train my voice** (home screen): the speaker says each phrase once and it becomes a confirmed form of their
+     voice. A recording that is clearly a *different* phrase is refused ("that sounded like *I want water*").
+   - In **Conversation**, a separate toggle sets the listener's language (e.g. an English-speaking doctor).
 3. **Tiles:** a 2×6 grid of the most-used phrases, spoken instantly, with a fixed **SOS** tile.
 4. **Emergency:** a 5 s countdown with a giant CANCEL (cancels are logged as false alarms). Then:
    - **SMS** when Twilio and a caregiver phone are set;
@@ -196,7 +228,7 @@ Copy `.env.example` to `.env`. Every variable is optional; leave one out and tha
 |---|---|---|
 | `WISPR_API_KEY` | Speech → text via Wispr Flow (with speaker context) | local Whisper |
 | `LLM_PROVIDER` = `gemini` \| `openai`, plus `GEMINI_API_KEY` / `OPENAI_API_KEY` | Hybrid decoder (open-ended sentences, fused with phonetics), LLM setup parsing, listener translation | phonetic decoder, rule-based setup parser, no translation |
-| `SARVAM_API_KEY` | Natural Indian-language voice (Sarvam) | browser voice |
+| `SARVAM_API_KEY` | Sarvam's Indian-language voices | built-in Piper voices |
 | `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` (or `TWILIO_API_KEY` + `TWILIO_API_SECRET`) + `TWILIO_FROM` or `TWILIO_MESSAGING_SERVICE_SID` | Emergency SMS to the caregiver | WhatsApp link |
 | `GEMINI_MODEL`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT`, `SARVAM_TTS_MODEL`, `SARVAM_SPEAKER`, `SARVAM_PACE`, `*_TIMEOUT_MS`, `*_API_URL` | Tuning; defaults follow each provider's current docs (`gemini-3.8-flash`, `gpt-6-luna`, `bulbul:v3`) | see `.env.example` |
 | `APP_TIMEZONE`, `DEFAULT_COUNTRY_CODE` | Time-of-day context when the browser doesn't send it; phone-number normalisation | `Asia/Kolkata`, `91` |
@@ -238,7 +270,11 @@ implemented from their published descriptions.
 | Component | Use | License |
 |---|---|---|
 | [Transformers.js](https://github.com/huggingface/transformers.js) `@huggingface/transformers` 3.8 | Runs Whisper in Node | Apache-2.0 |
-| [Xenova/whisper-base](https://huggingface.co/Xenova/whisper-base) (ONNX port of OpenAI Whisper base) | Local speech-to-text model | Apache-2.0 |
+| [Xenova/whisper-small](https://huggingface.co/Xenova/whisper-small) (ONNX port of OpenAI Whisper small) | Local speech-to-text model | Apache-2.0 |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl) `piper-tts` 1.8 (with onnxruntime, numpy) | Offline text-to-speech, run as a separate process | GPL-3.0 (Piper); MIT / BSD |
+| Piper voice [`ta_IN-google-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/ta/ta_IN/google/medium) (OpenSLR 65) | Tamil voice | CC BY-SA 4.0 |
+| Piper voice [`hi_IN-pratham-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/hi/hi_IN/pratham/medium) (AI4Bharat corpus) | Hindi voice | **CC BY-NC-SA 4.0 (non-commercial)**: for commercial use set `PIPER_VOICE_HI` or a Sarvam key |
+| Piper voice [`en_GB-alba-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alba/medium) | English voice | CC BY 4.0 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) `onnxruntime-node` 1.21 | Model inference | MIT |
 | Express 4, better-sqlite3 11, multer 2, zod 3 | Server, storage, uploads, validation | MIT |
 | React 19, Vite 6, Tailwind CSS 4 | Client | MIT |

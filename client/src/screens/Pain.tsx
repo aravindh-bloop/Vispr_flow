@@ -6,7 +6,7 @@ import { EngineBanner } from '../components/EngineBanner';
 import { LangToggle } from '../components/LangToggle';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Bilingual } from '../components/Bilingual';
-import { localDate, PAIN_AREAS, PAIN_FACES, type PainArea } from '../care';
+import { localDate, NUMBER_WORDS, PAIN_AREAS, PAIN_FACES, type PainArea } from '../care';
 import { buzz } from '../haptics';
 import { say, t } from '../i18n';
 import { sendOrQueue } from '../offline';
@@ -21,7 +21,7 @@ export default function Pain() {
   if (!profile) return null;
 
   const finish = (a: PainArea, level: number | null) => {
-    const text = level === null ? a.say[replyLang] : `${a.say[replyLang]}. ${say('painLevel', replyLang, { n: level })}`;
+    const text = level === null ? a.say[replyLang] : `${a.say[replyLang]}. ${say('painLevel', replyLang, { n: NUMBER_WORDS[replyLang][level] })}`;
     void speak(text, replyLang);
     setSaid(text);
     void sendOrQueue('/api/care/log', { profileId: profile.id, kind: 'pain', area: a.id, level, date: localDate() });

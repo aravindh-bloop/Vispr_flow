@@ -1,15 +1,15 @@
 /** App-wide state: server health (engines), current speaker profile, reply language and navigation. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type Health, type Lang, type Phrase, type Profile } from './api';
-import { useCloudTts } from './audio/tts';
+import { useServerTts } from './audio/tts';
 import { kv } from './idb';
 import { asLang } from './i18n';
 import { flushQueue, useOnline } from './offline';
 
-export type Screen = 'speak' | 'setup' | 'settings' | 'phrases' | 'tiles' | 'pain' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
+export type Screen = 'speak' | 'setup' | 'settings' | 'phrases' | 'tiles' | 'pain' | 'train' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
 
 const PATHS: Record<Screen, string> = {
-  speak: '/', setup: '/setup', settings: '/settings', phrases: '/phrases', tiles: '/tiles', pain: '/pain', conversation: '/conversation',
+  speak: '/', setup: '/setup', settings: '/settings', phrases: '/phrases', tiles: '/tiles', pain: '/pain', train: '/train', conversation: '/conversation',
   progress: '/progress', emergency: '/emergency', 'dev-stt': '/dev/stt',
 };
 
@@ -114,7 +114,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .health()
       .then((h) => {
         setHealth(h);
-        useCloudTts(h.engines.tts === 'sarvam');
+        useServerTts(h.engines.tts !== 'browser');
       })
       .catch(() => setHealthFailed(true));
     void flushQueue(); // anything queued while offline last time
@@ -192,7 +192,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      health, healthFailed, profile, profileLoading, uiLang: asLang(profile?.languages[0]), replyLang, setReplyLang, setProfile,
+      health, healthFailed, profile, profileLoading, uiLang: replyLang, replyLang, setReplyLang, setProfile,
       phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile,
     }),
     [health, healthFailed, profile, profileLoading, replyLang, setReplyLang, setProfile, phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile],

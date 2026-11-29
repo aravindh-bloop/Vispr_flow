@@ -1,12 +1,15 @@
 /**
- * Text-to-speech. Cloud (Sarvam, via /api/tts) when the server has a key; otherwise the browser's
- * speechSynthesis with the best matching Indian-locale voice. Never throws: worst case it resolves silently.
+ * Text-to-speech. The server's voice (/api/tts: Sarvam when keyed, otherwise the offline Piper voices built into
+ * the image) is used first; the browser's speechSynthesis is the fallback (e.g. server unreachable).
+ * Never throws: worst case it resolves silently.
  */
 import type { Lang } from '../i18n';
 
+export type SpeakOptions = { volume?: number; rate?: number };
+
 const LOCALE: Record<Lang, string> = { ta: 'ta-IN', hi: 'hi-IN', en: 'en-IN' };
 let voices: SpeechSynthesisVoice[] = [];
-let cloud = false;
+let serverVoice = false;
 
 const synth = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
 
@@ -30,8 +33,12 @@ export async function loadVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice
   return voices;
 }
 
-export function useCloudTts(enabled: boolean): void {
-  cloud = enabled;
+/** The server can speak (Piper or Sarvam). */
+export function useServerTts(enabled: boolean): void {
+  serverVoice = enabled;
+}
+export function serverTtsEnabled(): boolean {
+  return serverVoice;
 }
 
 function pickVoice(lang: Lang): SpeechSynthesisVoice | undefined {
@@ -57,36 +64,38 @@ export function stopSpeaking(): void {
   current = null;
 }
 
-async function speakCloud(text: string, lang: Lang): Promise<boolean> {
+async function speakServer(text: string, lang: Lang, opts: SpeakOptions): Promise<boolean> {
   try {
     const res = await fetch('/api/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, lang }),
-      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({ text, lang, rate: opts.rate ?? 1 }),
+      signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) return false;
     const url = URL.createObjectURL(await res.blob());
     const audio = new Audio(url);
+    audio.volume = Math.min(1, Math.max(0, opts.volume ?? 1));
     current = audio;
-    await new Promise<void>((resolve) => {
-      audio.onended = audio.onerror = () => resolve();
-      audio.play().catch(() => resolve());
+    const played = await new Promise<boolean>((resolve) => {
+      audio.onended = () => resolve(true);
+      audio.onerror = () => resolve(false);
+      // Autoplay blocked (no tap yet) → let the browser voice try instead.
+      audio.play().catch(() => resolve(false));
     });
     URL.revokeObjectURL(url);
-    return true;
+    return played;
   } catch {
     return false;
   }
 }
 
-export type SpeakOptions = { volume?: number; rate?: number };
 
 /** Speak and resolve when finished (or when it can't be spoken). */
 export async function speak(text: string, lang: Lang, opts: SpeakOptions = {}): Promise<void> {
   if (!text.trim()) return;
   stopSpeaking();
-  if (cloud && (await speakCloud(text, lang))) return;
+  if (serverVoice && (await speakServer(text, lang, opts))) return;
   if (!synth) return;
   await loadVoices();
   await new Promise<void>((resolve) => {

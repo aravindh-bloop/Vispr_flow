@@ -199,18 +199,28 @@ export default function Settings() {
 
         <section className={card} aria-label="Voice">
           <h2 className="text-[28px] font-bold">Voice on this device</h2>
-          {health?.engines.tts === 'sarvam' && <p className="text-[22px]">Using the cloud voice (Sarvam); the device voice is the fallback.</p>}
+          {health?.engines.tts === 'sarvam' && <p className="text-[22px]">Using the cloud voice (Sarvam); the built-in voices are the fallback.</p>}
+          {health?.engines.tts === 'piper' && (
+            <p className="text-[22px]">Built-in voices (Piper, offline): Tamil, Hindi and English. No internet or key needed.</p>
+          )}
           {(['ta', 'hi', 'en'] as Lang[]).map((l) => (
             <div key={l} className="flex items-center gap-3">
               <span className="min-w-0 flex-1 text-[24px]">
-                {LANG_NAMES[l]} — {voices === null ? 'checking…' : voices[l] ? 'voice available' : 'no voice installed'}
+                {LANG_NAMES[l]} —{' '}
+                {health && health.engines.tts !== 'browser'
+                  ? 'built-in voice ✓'
+                  : voices === null
+                    ? 'checking…'
+                    : voices[l]
+                      ? 'voice available'
+                      : 'no voice installed'}
               </span>
               <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => void speak(SAMPLE[l], l)}>
                 ▶ Test
               </BigButton>
             </div>
           ))}
-          {voices && !voices.ta && (
+          {health?.engines.tts === 'browser' && voices && !voices.ta && (
             <p className="text-[20px] opacity-80">
               To hear Tamil, install a Tamil text-to-speech voice in the phone’s settings (e.g. Google Text-to-speech → Tamil), or add a Sarvam key.
             </p>
