@@ -19,6 +19,7 @@ import { SttError } from '../stt/types.js';
 import { decode } from '../decoder/phonetic.js';
 import { toPhonetic } from '../decoder/transliterate.js';
 import { evidenceOf } from '../decoder/phonetic.js';
+import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type Backup } from '../backup.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 const LANGS = ['ta', 'hi', 'en', 'te', 'kn', 'ml'];
@@ -281,4 +282,49 @@ profileRouter.post('/yesno', upload.single('audio'), async (req, res, next) => {
     if (err instanceof WavError || err instanceof SttError) return res.json({ ok: true, answer: null, heardText: '' });
     next(err);
   }
+});
+
+/** GET /api/profile/:id/backup — the speaker, their phrases in every language and all learned speech forms. */
+profileRouter.get('/profile/:id/backup', (req, res) => {
+  const row = db.prepare('SELECT * FROM profiles WHERE id = ?').get(Number(req.params.id)) as ProfileRow | undefined;
+  if (!row) return res.status(404).json({ ok: false, error: 'unknown_profile' });
+  const profile = toApi(row);
+  const backup: Backup = {
+    format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(),
+    profile: {
+      name: profile.name, family: profile.family, languages: profile.languages, replyLang: profile.replyLang, region: profile.region ?? null,
+      routine: profile.routine as Backup['profile']['routine'], caregiverName: profile.caregiverName, caregiverPhone: profile.caregiverPhone,
+    },
+    phrases: repo.listPhrases(profile.id).map((p) => ({
+      meaningEn: p.meaningEn, textNative: p.textNative, lang: p.lang, category: p.category, icon: p.icon,
+      isEmergency: p.isEmergency, useCount: p.useCount, translations: p.translations ?? {},
+      variants: p.variants.map((v) => ({ heardText: v.heardText, confirmedCount: v.confirmedCount, rejectedCount: v.rejectedCount, source: v.source })),
+    })),
+  };
+  const safe = profile.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'speaker';
+  res.attachment(`vispr-flow-${safe}-${backup.exportedAt.slice(0, 10)}.json`).json(backup);
+});
+
+/** POST /api/profile/import <backup JSON> — restores as a NEW speaker (never overwrites one). */
+profileRouter.post('/profile/import', (req, res) => {
+  const parsed = parseBackup(req.body);
+  if (!parsed.ok) return res.status(400).json({ ok: false, error: 'bad_backup', detail: parsed.error });
+  const { profile: p, phrases } = parsed.backup;
+  const profileId = db.transaction(() => {
+    const id = Number(
+      db.prepare(`INSERT INTO profiles (name, family_json, languages_json, reply_lang, region, routine_json, caregiver_name, caregiver_phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(p.name, JSON.stringify(p.family), JSON.stringify(p.languages), p.replyLang, p.region, JSON.stringify(p.routine), p.caregiverName, p.caregiverPhone).lastInsertRowid,
+    );
+    for (const ph of phrases) {
+      const phraseId = repo.createPhrase({
+        profileId: id, meaningEn: ph.meaningEn, textNative: ph.textNative, lang: ph.lang, category: ph.category ?? 'custom', icon: ph.icon,
+        isEmergency: ph.isEmergency, useCount: ph.useCount, translations: ph.translations,
+      });
+      const addV = db.prepare('INSERT INTO variants (phrase_id, heard_text, phonetic, source, confirmed_count, rejected_count) VALUES (?, ?, ?, ?, ?, ?)');
+      for (const v of ph.variants) addV.run(phraseId, v.heardText, toPhonetic(v.heardText), v.source, v.confirmedCount, v.rejectedCount);
+    }
+    return id;
+  })();
+  log.info('profile_imported', { profileId, phrases: phrases.length });
+  res.json({ ok: true, profile: toApi(db.prepare('SELECT * FROM profiles WHERE id = ?').get(profileId) as ProfileRow) });
 });

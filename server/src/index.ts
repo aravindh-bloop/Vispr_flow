@@ -11,6 +11,7 @@ import { profileRouter } from './routes/profile.js';
 import { ttsRouter } from './routes/tts.js';
 import { alertRouter } from './routes/alert.js';
 import { conversationRouter } from './routes/conversation.js';
+import { careRouter } from './routes/care.js';
 import { localModelStatus, warmUp } from './stt/local-whisper.js';
 import { twilioConfigured } from './emergency.js';
 
@@ -43,6 +44,7 @@ app.use('/api', profileRouter);
 app.use('/api', ttsRouter);
 app.use('/api', alertRouter);
 app.use('/api', conversationRouter);
+app.use('/api', careRouter);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ ok: false, error: 'not_found' });

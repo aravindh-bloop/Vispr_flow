@@ -76,6 +76,19 @@ CREATE TABLE IF NOT EXISTS alerts (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Care log: pain reports (scale + where) and meal/medicine reminders (taken / skipped).
+-- local_date is the speaker's own calendar day (sent by the client), so "today" never depends on server timezone.
+CREATE TABLE IF NOT EXISTS health_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('pain','routine')),
+  item TEXT NOT NULL,
+  value TEXT NOT NULL,
+  local_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_health_profile ON health_log(profile_id, local_date);
+
 -- Phase 2B: contextual bandit (Thompson sampling). context_key "*" is the phrase's global arm.
 CREATE TABLE IF NOT EXISTS bandit_arms (
   profile_id INTEGER NOT NULL,
