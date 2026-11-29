@@ -105,7 +105,7 @@ export default function Emergency() {
 
   return (
     <div className="flex min-h-full flex-col overflow-x-hidden bg-sos text-white">
-      <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 px-6 py-8 text-center [overflow-wrap:anywhere]">
+      <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 px-6 py-8 text-center [overflow-wrap:break-word]">
         <div className="text-[72px]" aria-hidden>{what.icon ?? '🆘'}</div>
         <p className="text-[40px] font-extrabold leading-tight">{what.text}</p>
         {what.text !== what.meaningEn && <p className="text-[28px] opacity-90">{what.meaningEn}</p>}

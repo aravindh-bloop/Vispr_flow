@@ -18,6 +18,7 @@ import { EngineBanner } from '../components/EngineBanner';
 import { LangToggle } from '../components/LangToggle';
 import { ListeningRing } from '../components/ListeningRing';
 import { MicHelp } from '../components/MicHelp';
+import { ReasoningPanel } from '../components/ReasoningPanel';
 import { TilesGrid } from '../components/TilesGrid';
 import { Toast } from '../components/Toast';
 import { fatigue } from '../fatigue';
@@ -57,7 +58,9 @@ type SpeakProps = {
 export type { Said };
 
 export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: SpeakProps = {}) {
-  const { profile, uiLang, replyLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go } = useApp();
+  const { profile, uiLang, replyLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go, settings } = useApp();
+  /** User tapped the ring while auto-listen was waiting: stay paused until they tap to speak again. */
+  const autoPaused = useRef(false);
   const rec = useRecorder();
   const yesRec = useRecorder();
   const careRec = useRecorder();
@@ -236,14 +239,29 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
 
   useEffect(() => () => clearConfirm(), []);
 
+  // Auto-listen: when idle, wait for the speaker's voice (no tap). Not while resting, hidden, or after a mic error.
+  useEffect(() => {
+    if (!settings.autoListen || view.k !== 'idle' || rec.state !== 'idle' || rec.error || autoPaused.current || fatigue.resting()) return;
+    const id = setTimeout(() => {
+      if (document.visibilityState === 'visible') void rec.start({ autoListen: true });
+    }, 800);
+    return () => clearTimeout(id);
+  }, [settings.autoListen, view.k, rec, rec.state, rec.error]);
+
   if (!profile) return null;
 
   const listening = rec.state === 'recording' || rec.state === 'armed';
   const onMic = () => {
+    if (rec.state === 'armed') {
+      autoPaused.current = true; // tap while auto-listen waits = pause it
+      rec.cancel();
+      return;
+    }
     if (listening) {
       rec.stop();
       return;
     }
+    autoPaused.current = false;
     stopSpeaking();
     clearConfirm();
     yesRec.cancel();
@@ -312,10 +330,16 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         {(view.k === 'idle' || view.k === 'listening' || view.k === 'thinking' || view.k === 'done') && (
           <>
             <ListeningRing active={listening} level={rec.level} onClick={onMic} disabled={rec.state === 'processing' || view.k === 'thinking'}>
-              {listening ? <Bilingual k={rec.noisy ? 'tapWhenDone' : 'stop'} lang={uiLang} /> : <Bilingual k="tapToSpeak" lang={uiLang} />}
+              {rec.state === 'armed' ? (
+                <Bilingual k="waitingForVoice" lang={uiLang} />
+              ) : listening ? (
+                <Bilingual k={rec.noisy ? 'tapWhenDone' : 'stop'} lang={uiLang} />
+              ) : (
+                <Bilingual k="tapToSpeak" lang={uiLang} />
+              )}
             </ListeningRing>
             <div className="min-h-[4em] text-center" aria-live="polite">
-              {view.k === 'listening' && listening && (
+              {rec.state === 'recording' && (
                 <Bilingual k={rec.silenceMs >= RECORDER.PAUSE_NOTICE_MS ? 'stillListening' : 'listening'} lang={uiLang} />
               )}
               {(view.k === 'thinking' || rec.state === 'processing') && (
@@ -411,8 +435,12 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
           </div>
         )}
 
+        {(view.k === 'spoken' || view.k === 'pick' || (view.k === 'retry' && view.res)) && (
+          <ReasoningPanel res={view.res!} lang={uiLang} open={settings.showReasoning} />
+        )}
+
         {view.k === 'idle' && !embedded && (
-          <nav className="mt-auto grid w-full grid-cols-2 gap-3 [&>button]:min-w-0 [&>button]:px-3 [&>button]:[overflow-wrap:anywhere]" aria-label="More">
+          <nav className="mt-auto grid w-full grid-cols-2 gap-3 [&>button]:min-w-0 [&>button]:px-3 [&>button]:[overflow-wrap:break-word]" aria-label="More">
             <BigButton variant="secondary" className="text-[26px]" onClick={() => go('tiles')}>
               🔲 <Bilingual k="tiles" lang={uiLang} />
             </BigButton>
@@ -422,8 +450,8 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
             <BigButton variant="secondary" className="text-[26px]" onClick={() => go('progress')}>
               📈 <Bilingual k="progress" lang={uiLang} />
             </BigButton>
-            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('setup')}>
-              ⚙️ <Bilingual k="setup" lang={uiLang} />
+            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('settings')}>
+              ⚙️ <Bilingual k="settings" lang={uiLang} />
             </BigButton>
           </nav>
         )}

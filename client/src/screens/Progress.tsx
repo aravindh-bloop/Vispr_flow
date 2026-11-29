@@ -27,7 +27,7 @@ export default function Progress() {
     <div className="flex min-h-full flex-col">
       <EngineBanner />
       <header className="flex items-center justify-between gap-3 px-5 pt-4">
-        <h1 className="min-w-0 flex-1 text-[32px] font-extrabold leading-tight [overflow-wrap:anywhere]">
+        <h1 className="min-w-0 flex-1 text-[32px] font-extrabold leading-tight [overflow-wrap:break-word]">
           <Bilingual k="progress" lang={uiLang} />
           <span className="block text-[24px] opacity-70">{profile.name}</span>
         </h1>

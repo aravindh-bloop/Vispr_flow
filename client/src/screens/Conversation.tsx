@@ -172,7 +172,7 @@ export default function Conversation() {
         {turns.map((t) => (
           <div
             key={t.key}
-            className={`max-w-[92%] rounded-3xl px-5 py-4 [overflow-wrap:anywhere] ${t.role === 'speaker' ? 'self-end bg-accent text-ink' : 'self-start border-2 border-paper/30 bg-panel'}`}
+            className={`max-w-[92%] rounded-3xl px-5 py-4 [overflow-wrap:break-word] ${t.role === 'speaker' ? 'self-end bg-accent text-ink' : 'self-start border-2 border-paper/30 bg-panel'}`}
           >
             <p className="text-[18px] font-bold uppercase opacity-70">{t.role === 'speaker' ? profile.name : 'Listener'}</p>
             {t.role === 'speaker' ? (
@@ -209,7 +209,7 @@ export default function Conversation() {
 
       {!speakerOpen && (
         <footer className="shrink-0 px-4 pb-4 pt-2">
-          <div className="grid grid-cols-2 gap-3 [&>button]:min-w-0 [&>button]:[overflow-wrap:anywhere]">
+          <div className="grid grid-cols-2 gap-3 [&>button]:min-w-0 [&>button]:[overflow-wrap:break-word]">
             <BigButton className="min-h-24 px-2 text-[28px]" onClick={() => {
               setCaptioning(false);
               rec.cancel();
