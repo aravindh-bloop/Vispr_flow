@@ -1,6 +1,8 @@
 /* Vispr Flow service worker: caches the app shell so tiles and SOS work offline.
  * API calls are never cached here (profile/phrases live in IndexedDB; actions are queued there). */
-const CACHE = 'vispr-shell-v1';
+const CACHE = 'vispr-shell-v2';
+// App-shell files that aren't hashed build assets.
+const SHELL = ['/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 async function precache() {
   const cache = await caches.open(CACHE);
@@ -10,7 +12,7 @@ async function precache() {
   await cache.put('/index.html', res);
   // Hashed build assets referenced by the page.
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
-  await cache.addAll(assets);
+  await cache.addAll([...assets, ...SHELL]);
 }
 
 self.addEventListener('install', (event) => {
@@ -52,7 +54,7 @@ self.addEventListener('fetch', (event) => {
       (hit) =>
         hit ||
         fetch(req).then((res) => {
-          if (res.ok && url.pathname.startsWith('/assets/')) {
+          if (res.ok && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/'))) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put(req, copy));
           }

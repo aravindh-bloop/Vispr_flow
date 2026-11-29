@@ -146,6 +146,17 @@ habitual slurred forms each). First-guess accuracy:
    - Speech forms learned, and the phrases most often misunderstood (with what was heard).
    - CSV export for a speech therapist.
 7. **Offline:** the banner says *"Offline — tiles and SOS still work"*, and it does.
+8. **Settings (⚙️):** edit the speaker (languages, family, routine, emergency contact), switch between speakers on
+   the device, set up a new one, or **delete a speaker and everything learned about them**. You can also:
+   - turn on **auto-listen**, which starts listening when the speaker talks (no tap) and pauses during rests;
+   - open the **"How it decided"** panel by default;
+   - check which languages this device can voice, with a test button for each.
+9. **Phrases:** add the speaker's own phrases (e.g. *Hello / வணக்கம்* 👋, a grandchild's name), edit or delete them,
+   and **🎤 Teach**: record how the speaker says a phrase so it is understood next time.
+10. **How it decided:** under every result, an expandable panel shows what was heard, its phonetic form, each
+    card's sound match, context boost, learned reliability and (with an AI key) the AI/phonetic split and medical cap.
+11. **Installable:** add it to the home screen (web app manifest + icons). Screen readers get the right language for
+    Tamil and Hindi text. If a screen ever fails to render, a fallback keeps Tiles and SOS one tap away.
 
 `/dev/stt` is a diagnostic page that shows the raw transcription, the engine used and the latency.
 
