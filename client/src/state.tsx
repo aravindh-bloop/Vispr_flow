@@ -6,11 +6,29 @@ import { kv } from './idb';
 import { asLang } from './i18n';
 import { flushQueue, useOnline } from './offline';
 
-export type Screen = 'speak' | 'setup' | 'tiles' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
+export type Screen = 'speak' | 'setup' | 'settings' | 'phrases' | 'tiles' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
 
 const PATHS: Record<Screen, string> = {
-  speak: '/', setup: '/setup', tiles: '/tiles', conversation: '/conversation', progress: '/progress', emergency: '/emergency', 'dev-stt': '/dev/stt',
+  speak: '/', setup: '/setup', settings: '/settings', phrases: '/phrases', tiles: '/tiles', conversation: '/conversation',
+  progress: '/progress', emergency: '/emergency', 'dev-stt': '/dev/stt',
 };
+
+/** Device-level preferences (not part of the speaker profile). */
+export type Settings = {
+  /** Start listening automatically when the speaker starts talking (no tap needed). */
+  autoListen: boolean;
+  /** Show the "How it decided" panel under results. */
+  showReasoning: boolean;
+};
+const SETTINGS_KEY = 'vf.settings';
+const DEFAULT_SETTINGS: Settings = { autoListen: false, showReasoning: false };
+function loadSettings(): Settings {
+  try {
+    return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
 function screenFromPath(path: string): Screen {
   return (Object.entries(PATHS).find(([, p]) => p === path)?.[0] as Screen | undefined) ?? 'speak';
 }
@@ -38,6 +56,10 @@ type AppState = {
   navState: unknown;
   sessionId: string;
   online: boolean;
+  settings: Settings;
+  updateSettings: (patch: Partial<Settings>) => void;
+  /** Forget the current speaker on this device (after deleting them, or to set up someone new). */
+  clearProfile: () => void;
 };
 
 const Ctx = createContext<AppState | null>(null);
@@ -63,6 +85,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Screen>(() => screenFromPath(window.location.pathname));
   const [navState, setNavState] = useState<unknown>(null);
   const [sessionId] = useState(newSessionId);
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setSettings((s) => {
+      const next = { ...s, ...patch };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     api
@@ -134,6 +164,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(REPLY_KEY, p.replyLang);
   }, []);
 
+  const clearProfile = useCallback(() => {
+    localStorage.removeItem(PROFILE_KEY);
+    setProfileState(null);
+    setPhrases([]);
+  }, []);
+
   const setReplyLang = useCallback((l: Lang) => {
     setReplyLangState(l);
     localStorage.setItem(REPLY_KEY, l);
@@ -142,9 +178,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       health, healthFailed, profile, profileLoading, uiLang: asLang(profile?.languages[0]), replyLang, setReplyLang, setProfile,
-      phrases, refreshPhrases, screen, go, navState, sessionId, online,
+      phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile,
     }),
-    [health, healthFailed, profile, profileLoading, replyLang, setReplyLang, setProfile, phrases, refreshPhrases, screen, go, navState, sessionId, online],
+    [health, healthFailed, profile, profileLoading, replyLang, setReplyLang, setProfile, phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

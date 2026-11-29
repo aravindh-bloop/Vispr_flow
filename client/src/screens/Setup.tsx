@@ -31,14 +31,20 @@ const input = 'min-h-20 w-full rounded-2xl bg-paper px-4 text-[28px] text-ink';
 const card = 'flex flex-col gap-3 rounded-3xl bg-panel p-5';
 
 export default function Setup() {
-  const { setProfile, go, profile: current } = useApp();
+  const { setProfile, go, profile: current, navState } = useApp();
+  // Edit mode (from Settings): start on the review cards with the current speaker; save in place.
+  const editing = (navState as { edit?: boolean } | null)?.edit === true && current ? current : null;
   const rec = useRecorder();
-  const [step, setStep] = useState<Step>({ k: 'intro', typing: false });
+  const [step, setStep] = useState<Step>(editing ? { k: 'review' } : { k: 'intro', typing: false });
   const [caregiverLang, setCaregiverLang] = useState<Lang>('en');
   const [typed, setTyped] = useState('');
-  const [draft, setDraft] = useState<ProfileDraft>({ name: null, family: [], languages: [], routine: [] });
+  const [draft, setDraft] = useState<ProfileDraft>(
+    editing
+      ? { name: editing.name, family: editing.family, languages: editing.languages, routine: editing.routine }
+      : { name: null, family: [], languages: [], routine: [] },
+  );
   const [saved, setSaved] = useState<Profile | null>(null);
-  const [caregiver, setCaregiver] = useState({ name: '', phone: '' });
+  const [caregiver, setCaregiver] = useState({ name: editing?.caregiverName ?? '', phone: editing?.caregiverPhone ?? '' });
   const [error, setError] = useState<string | null>(null);
 
   const parse = async (text: string) => {
@@ -121,10 +127,16 @@ export default function Setup() {
     try {
       const languages = draft.languages.length ? draft.languages : ['en'];
       const { profile } = await api.saveProfile({
-        name: draft.name.trim(), family: draft.family, languages, routine: draft.routine,
+        ...(editing ? { id: editing.id, replyLang: editing.replyLang, region: editing.region } : {}),
+        name: draft.name.trim(), family: draft.family.filter((f) => f.name.trim()), languages, routine: draft.routine,
         caregiverName: caregiver.name.trim() || draft.family[0]?.name || null,
         caregiverPhone: caregiver.phone.trim() || null,
       });
+      if (editing) {
+        setProfile(profile);
+        go('settings');
+        return;
+      }
       setSaved(profile);
       setProfile(profile);
       const { phrases } = await api.phrases(profile.id);
@@ -159,7 +171,7 @@ export default function Setup() {
     <div className="flex min-h-full flex-col">
       <EngineBanner />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-5 py-6">
-        <h1 className="text-[36px] font-extrabold">Set up a speaker</h1>
+        <h1 className="text-[36px] font-extrabold">{editing ? `Edit ${editing.name}` : 'Set up a speaker'}</h1>
         {error && <p className="rounded-2xl bg-danger px-4 py-3 text-ink">{error}</p>}
         {rec.error && <MicHelp error={rec.error} lang="en" onRetry={() => void rec.start()} onTiles={() => setStep({ k: 'intro', typing: true })} altLabel="⌨️ Type instead" />}
 
@@ -212,7 +224,7 @@ export default function Setup() {
 
         {step.k === 'review' && (
           <>
-            <p className="text-[28px] font-bold">Is this right? Fix anything below.</p>
+            <p className="text-[28px] font-bold">{editing ? 'Change anything below.' : 'Is this right? Fix anything below.'}</p>
             {typed && <p className="text-[22px] italic opacity-60">Heard: “{typed}”</p>}
 
             <section className={card}>
@@ -283,8 +295,12 @@ export default function Setup() {
               <input id="cg-phone" type="tel" inputMode="tel" autoComplete="tel" className={input} placeholder="+91 98765 43210" value={caregiver.phone} onChange={(e) => setCaregiver({ ...caregiver, phone: e.target.value })} />
             </section>
 
-            <BigButton className="min-h-28 bg-ok text-[34px]" onClick={() => void save()}>✓ Yes, save</BigButton>
-            <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: false })}>🎤 Say it again</BigButton>
+            <BigButton className="min-h-28 bg-ok text-[34px]" onClick={() => void save()}>✓ {editing ? 'Save changes' : 'Yes, save'}</BigButton>
+            {editing ? (
+              <BigButton variant="secondary" onClick={() => go('settings')}>Cancel</BigButton>
+            ) : (
+              <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: false })}>🎤 Say it again</BigButton>
+            )}
           </>
         )}
 

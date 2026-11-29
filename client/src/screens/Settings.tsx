@@ -1,0 +1,181 @@
+/** Caregiver settings: speaker (edit / switch / add / delete), phrases, listening, voice check, about. */
+import { useEffect, useState } from 'react';
+import { api, type Lang, type Profile } from '../api';
+import { loadVoices, speak, voicesAvailable } from '../audio/tts';
+import { Bilingual } from '../components/Bilingual';
+import { BigButton } from '../components/BigButton';
+import { EngineBanner } from '../components/EngineBanner';
+import { buzz } from '../haptics';
+import { LANG_NAMES } from '../i18n';
+import { useApp } from '../state';
+
+const SAMPLE: Record<Lang, string> = { ta: 'தண்ணி வேணும்', hi: 'पानी चाहिए', en: 'I want water' };
+const card = 'flex flex-col gap-3 rounded-3xl bg-panel p-5';
+
+function Toggle({ label, help, on, onChange }: { label: string; help: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => {
+        buzz();
+        onChange(!on);
+      }}
+      className={`flex min-h-20 w-full items-center gap-4 rounded-3xl border-2 px-5 py-3 text-left ${on ? 'border-accent bg-accent text-ink' : 'border-paper/40 bg-ink'}`}
+    >
+      <span className="flex-1">
+        <span className="block text-[28px] font-bold">{label}</span>
+        <span className="block text-[20px] opacity-80">{help}</span>
+      </span>
+      <span className="text-[28px] font-extrabold">{on ? 'ON' : 'OFF'}</span>
+    </button>
+  );
+}
+
+export default function Settings() {
+  const { profile, uiLang, go, setProfile, clearProfile, settings, updateSettings, health } = useApp();
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [voices, setVoices] = useState<Record<Lang, boolean> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.profiles().then((r) => setProfiles(r.profiles)).catch(() => undefined);
+    void loadVoices().then(() => setVoices(voicesAvailable()));
+  }, []);
+
+  if (!profile) return null;
+
+  const remove = async () => {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    try {
+      await api.deleteProfile(profile.id);
+      clearProfile();
+      go('setup');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const others = profiles.filter((p) => p.id !== profile.id);
+  const langNames = profile.languages.map((l) => LANG_NAMES[l as Lang] ?? l).join(', ');
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <EngineBanner />
+      <header className="flex items-center gap-3 px-5 pt-4">
+        <h1 className="min-w-0 flex-1 text-[32px] font-extrabold leading-tight">
+          <Bilingual k="settings" lang={uiLang} />
+        </h1>
+        <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => go('speak')} aria-label="Back">
+          ←
+        </BigButton>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 py-5 [overflow-wrap:break-word]">
+        {error && <p className="rounded-2xl bg-danger p-3 text-ink">{error}</p>}
+
+        <section className={card} aria-label="Speaker">
+          <h2 className="text-[28px] font-bold">Speaker: {profile.name}</h2>
+          <p className="text-[22px] opacity-80">
+            {langNames}
+            {profile.family.length > 0 && ` · Family: ${profile.family.map((f) => f.name).join(', ')}`}
+          </p>
+          <p className="text-[22px] opacity-80">
+            Emergency contact: {profile.caregiverName ?? 'not set'}
+            {profile.caregiverPhone ? ` (${profile.caregiverPhone})` : ' — no phone number yet'}
+          </p>
+          <BigButton onClick={() => go('setup', { edit: true })}>✏️ Edit {profile.name}</BigButton>
+          <BigButton variant="secondary" onClick={() => go('phrases')}>
+            💬 Manage phrases
+          </BigButton>
+        </section>
+
+        <section className={card} aria-label="Other speakers">
+          <h2 className="text-[28px] font-bold">Speakers on this device</h2>
+          {others.map((p) => (
+            <BigButton
+              key={p.id}
+              variant="secondary"
+              onClick={() => {
+                setProfile(p);
+                go('speak');
+              }}
+            >
+              <span className="block">🔁 Switch to {p.name}</span>
+              <span className="block text-[20px] font-normal opacity-80">
+                {p.languages.map((l) => LANG_NAMES[l as Lang] ?? l).join(', ')}
+                {p.caregiverName ? ` · ${p.caregiverName}` : ''}
+                {p.createdAt ? ` · set up ${new Date(`${p.createdAt.replace(' ', 'T')}Z`).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}
+              </span>
+            </BigButton>
+          ))}
+          <BigButton variant="secondary" onClick={() => go('setup', { fresh: true })}>
+            ➕ Set up a new speaker
+          </BigButton>
+          <BigButton variant={confirmDelete ? 'danger' : 'secondary'} onClick={() => void remove()}>
+            {confirmDelete ? `Tap again to delete ${profile.name} and everything learned` : `🗑 Delete ${profile.name}`}
+          </BigButton>
+          {confirmDelete && (
+            <BigButton variant="secondary" onClick={() => setConfirmDelete(false)}>
+              Keep {profile.name}
+            </BigButton>
+          )}
+        </section>
+
+        <section className={card} aria-label="Listening">
+          <h2 className="text-[28px] font-bold">Listening</h2>
+          <Toggle
+            label="Auto-listen"
+            help="Start listening as soon as the speaker talks — no tap needed. Paused while resting."
+            on={settings.autoListen}
+            onChange={(v) => updateSettings({ autoListen: v })}
+          />
+          <Toggle
+            label="Show “How it decided”"
+            help="Open the explanation under every result: what was heard, scores, learning."
+            on={settings.showReasoning}
+            onChange={(v) => updateSettings({ showReasoning: v })}
+          />
+        </section>
+
+        <section className={card} aria-label="Voice">
+          <h2 className="text-[28px] font-bold">Voice on this device</h2>
+          {health?.engines.tts === 'sarvam' && <p className="text-[22px]">Using the cloud voice (Sarvam); the device voice is the fallback.</p>}
+          {(['ta', 'hi', 'en'] as Lang[]).map((l) => (
+            <div key={l} className="flex items-center gap-3">
+              <span className="flex-1 text-[24px]">
+                {LANG_NAMES[l]} — {voices === null ? 'checking…' : voices[l] ? 'voice available' : 'no voice installed'}
+              </span>
+              <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => void speak(SAMPLE[l], l)}>
+                ▶ Test
+              </BigButton>
+            </div>
+          ))}
+          {voices && !voices.ta && (
+            <p className="text-[20px] opacity-80">
+              To hear Tamil, install a Tamil text-to-speech voice in the phone’s settings (e.g. Google Text-to-speech → Tamil), or add a Sarvam key.
+            </p>
+          )}
+        </section>
+
+        <section className={card} aria-label="About">
+          <h2 className="text-[28px] font-bold">About</h2>
+          <p className="text-[22px]">
+            Speech: {health?.models?.stt ?? '…'} · Meaning: {health?.models?.decoder ?? '…'} · Voice: {health?.models?.tts ?? '…'} · Alerts: {health?.alerts === 'sms' ? 'SMS' : 'WhatsApp link'}
+          </p>
+          <p className="text-[20px] opacity-80">
+            Privacy: with no cloud keys, speech is transcribed on this Vispr Flow server and nothing leaves it. Version {health?.version ?? '…'}.
+          </p>
+          <BigButton variant="secondary" className="text-[24px]" onClick={() => go('dev-stt')}>
+            🔬 Speech test page
+          </BigButton>
+        </section>
+      </main>
+    </div>
+  );
+}

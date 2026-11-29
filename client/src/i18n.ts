@@ -25,6 +25,8 @@ const labels = {
   emergency: { en: 'Emergency', ta: 'அவசரம்', hi: 'आपातकाल' },
   back: { en: 'Back', ta: 'பின்செல்', hi: 'वापस' },
   setup: { en: 'Setup', ta: 'அமைப்பு', hi: 'सेटअप' },
+  settings: { en: 'Settings', ta: 'அமைப்புகள்', hi: 'सेटिंग्स' },
+  howItDecided: { en: 'How it decided', ta: 'எப்படி முடிவு செய்தது', hi: 'कैसे तय किया' },
   noVoice: { en: 'No voice for this language on this device — the text is shown large instead.', ta: 'இந்த மொழிக்கு குரல் இல்லை — எழுத்து பெரிதாகக் காட்டப்படுகிறது.', hi: 'इस भाषा की आवाज़ नहीं है — लिखा हुआ बड़ा दिखाया गया है।' },
   tiles: { en: 'Tiles', ta: 'படங்கள்', hi: 'टाइल्स' },
   sos: { en: 'SOS', ta: 'அவசர உதவி', hi: 'आपात मदद' },

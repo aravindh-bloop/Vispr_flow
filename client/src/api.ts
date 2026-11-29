@@ -44,6 +44,7 @@ export type Profile = {
   routine: RoutineItem[];
   caregiverName: string | null;
   caregiverPhone: string | null;
+  createdAt?: string;
 };
 export type ProfileInput = Omit<Profile, 'id' | 'replyLang' | 'region' | 'caregiverName' | 'caregiverPhone'> &
   Partial<Pick<Profile, 'id' | 'replyLang' | 'region' | 'caregiverName' | 'caregiverPhone'>>;
@@ -75,6 +76,29 @@ export type Candidate = {
   medicalCapped: boolean;
 };
 export type Route = 'speak' | 'pick' | 'retry';
+export type ExplainCandidate = {
+  phraseId: number;
+  meaningEn: string;
+  icon: string | null;
+  confidence: number;
+  similarity: number;
+  evidence: number;
+  match: { kind: string; text: string; rawSimilarity: number };
+  prior: { multiplier: number; reasons: string[] };
+  contextKey: string;
+  posterior: { alpha: number; beta: number; mean: number; pulls: number } | null;
+  theta: number | null;
+};
+export type FusedExplain = {
+  phraseId: number | null;
+  textEn: string;
+  confidence: number;
+  llmConfidence: number | null;
+  phoneticConfidence: number | null;
+  freeText: boolean;
+  medicalCapped: boolean;
+};
+
 export type UnderstandResponse = {
   ok: boolean;
   utteranceId: number;
@@ -87,6 +111,8 @@ export type UnderstandResponse = {
   emergencyReason?: string;
   bandit: { contextKey: string; posteriorMean: number; pulls: number; explored: boolean } | null;
   previous: { utteranceId: number; confidence: number; route: Route } | null;
+  heardPhonetic: string;
+  explain?: { phonetic: ExplainCandidate[]; fused: FusedExplain[] | null };
 };
 export type Outcome = 'spoken_auto' | 'confirmed' | 'picked' | 'rejected' | 'retry' | 'emergency';
 
@@ -153,6 +179,13 @@ export const api = {
     form.append('audio', audio, 'speech.wav');
     return request<{ ok: boolean; heardText: string; engine: string; learned: boolean }>(`/api/phrases/${phraseId}/record`, { method: 'POST', body: form }, 60_000);
   },
+  profiles: () => request<{ ok: boolean; profiles: Profile[] }>('/api/profiles'),
+  deleteProfile: (id: number) => request<{ ok: boolean }>(`/api/profile/${id}`, { method: 'DELETE' }),
+  addPhrase: (body: { profileId: number; meaningEn: string; textNative?: string; icon?: string }) =>
+    request<{ ok: boolean; id: number }>('/api/phrases', json(body)),
+  updatePhrase: (id: number, body: { meaningEn?: string; textNative?: string; icon?: string }) =>
+    request<{ ok: boolean }>(`/api/phrases/${id}`, { ...json(body), method: 'PATCH' }),
+  deletePhrase: (id: number) => request<{ ok: boolean }>(`/api/phrases/${id}`, { method: 'DELETE' }),
   turn: (body: { sessionId: string; profileId: number; role: 'speaker' | 'listener'; text: string; lang?: Lang; translateTo?: Lang }) =>
     request<{ ok: boolean; id: number; translation: string | null; translationAvailable: boolean }>('/api/conversation/turn', json(body), 20_000),
   transcript: (sessionId: string) => request<{ ok: boolean; turns: Turn[] }>(`/api/conversation/${encodeURIComponent(sessionId)}`),
