@@ -1,0 +1,302 @@
+/**
+ * Caregiver-led, voice-first setup:
+ *   intro → describe the speaker by voice (or type) → editable cards + read-back → save
+ *   → record 10 starter phrases from the speaker (each becomes a confirmed variant) → Speak.
+ */
+import { useEffect, useState } from 'react';
+import { api, type FamilyMember, type Lang, type Phrase, type Profile, type ProfileDraft, type RoutineItem } from '../api';
+import { useRecorder } from '../audio/recorder';
+import { speak, stopSpeaking } from '../audio/tts';
+import { BigButton } from '../components/BigButton';
+import { phraseText } from '../components/CandidateCard';
+import { EngineBanner } from '../components/EngineBanner';
+import { LangToggle } from '../components/LangToggle';
+import { buzz } from '../haptics';
+import { LANG_NAMES } from '../i18n';
+import { useApp } from '../state';
+
+const PROMPT = 'Tell me about the speaker. Say their name, family names, languages, and meal and medicine times.';
+const EXAMPLE = '“His name is Murugan, wife Lakshmi, son Karthik, speaks Tamil and English, lunch at 1, BP tablet at 8.”';
+const STARTERS = ['I want water', 'I want food', 'I need the toilet', 'I am in pain', 'I need my medicine', 'Yes', 'No', 'I need help', 'I am tired', 'Thank you'];
+const ALL_LANGS: Lang[] = ['ta', 'en', 'hi'];
+
+type Step =
+  | { k: 'intro'; typing: boolean }
+  | { k: 'busy'; label: string }
+  | { k: 'review' }
+  | { k: 'starters'; phrases: Phrase[]; i: number; heard?: string; error?: string };
+
+const input = 'min-h-20 w-full rounded-2xl bg-paper px-4 text-[28px] text-ink';
+const card = 'flex flex-col gap-3 rounded-3xl bg-panel p-5';
+
+export default function Setup() {
+  const { setProfile, go, profile: current } = useApp();
+  const rec = useRecorder();
+  const [step, setStep] = useState<Step>({ k: 'intro', typing: false });
+  const [caregiverLang, setCaregiverLang] = useState<Lang>('en');
+  const [typed, setTyped] = useState('');
+  const [draft, setDraft] = useState<ProfileDraft>({ name: null, family: [], languages: [], routine: [] });
+  const [saved, setSaved] = useState<Profile | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const parse = async (text: string) => {
+    setStep({ k: 'busy', label: 'Reading what you said…' });
+    try {
+      const r = await api.parseProfile(text);
+      setDraft(r.draft);
+      setStep({ k: 'review' });
+      void speak(r.readBack, 'en');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setStep({ k: 'intro', typing: true });
+    }
+  };
+
+  // Caregiver description, or the speaker's starter phrase — one recorder, routed by step.
+  useEffect(() => {
+    rec.onResult(async (r) => {
+      if (!r.speechDetected) {
+        setError('No speech heard. Try again, or type instead.');
+        return;
+      }
+      if (step.k === 'starters') {
+        const phrase = step.phrases[step.i];
+        setStep({ ...step, heard: '…', error: undefined });
+        try {
+          const res = await api.recordStarter(phrase.id, r.wav);
+          setStep({ ...step, heard: res.heardText || '(nothing heard)' });
+        } catch (e) {
+          setStep({ ...step, heard: undefined, error: e instanceof Error ? e.message : String(e) });
+        }
+        return;
+      }
+      setStep({ k: 'busy', label: 'Listening back…' });
+      try {
+        const stt = await api.transcribe({ audio: r.wav, lang: [caregiverLang] });
+        setTyped(stt.text);
+        await parse(stt.text);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        setStep({ k: 'intro', typing: true });
+      }
+    });
+  });
+
+  // Prompt the caregiver for each starter phrase.
+  const starterIdx = step.k === 'starters' ? step.i : -1;
+  useEffect(() => {
+    if (step.k !== 'starters' || !saved) return;
+    const p = step.phrases[step.i];
+    if (p) void speak(`Ask ${saved.name} to say: ${p.meaningEn}`, 'en');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per phrase
+  }, [starterIdx]);
+
+  const listening = rec.state === 'recording' || rec.state === 'armed';
+  const toggleRecord = () => {
+    setError(null);
+    if (listening) rec.stop();
+    else void rec.start();
+  };
+
+  const loadDemo = async () => {
+    setStep({ k: 'busy', label: 'Loading demo speaker…' });
+    try {
+      const { profile } = await api.demoProfile();
+      setProfile(profile);
+      go('speak');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setStep({ k: 'intro', typing: false });
+    }
+  };
+
+  const save = async () => {
+    if (!draft.name?.trim()) {
+      setError('Please add the speaker’s name.');
+      return;
+    }
+    setStep({ k: 'busy', label: 'Saving…' });
+    try {
+      const languages = draft.languages.length ? draft.languages : ['en'];
+      const { profile } = await api.saveProfile({ name: draft.name.trim(), family: draft.family, languages, routine: draft.routine });
+      setSaved(profile);
+      setProfile(profile);
+      const { phrases } = await api.phrases(profile.id);
+      const starters = STARTERS.map((m) => phrases.find((p) => p.meaningEn === m)).filter((p): p is Phrase => Boolean(p));
+      setStep({ k: 'starters', phrases: starters, i: 0 });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setStep({ k: 'review' });
+    }
+  };
+
+  const nextStarter = () => {
+    if (step.k !== 'starters') return;
+    if (step.i + 1 >= step.phrases.length) {
+      stopSpeaking();
+      void speak('All set. Tap and speak.', 'en');
+      go('speak');
+    } else setStep({ ...step, i: step.i + 1, heard: undefined, error: undefined });
+  };
+
+  // ---------- helpers for the editable cards ----------
+  const setFamily = (i: number, patch: Partial<FamilyMember>) =>
+    setDraft((d) => ({ ...d, family: d.family.map((f, j) => (j === i ? { ...f, ...patch } : f)) }));
+  const setRoutine = (i: number, patch: Partial<RoutineItem>) =>
+    setDraft((d) => ({ ...d, routine: d.routine.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
+  const toggleLang = (l: Lang) => {
+    buzz();
+    setDraft((d) => ({ ...d, languages: d.languages.includes(l) ? d.languages.filter((x) => x !== l) : [...d.languages, l] }));
+  };
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <EngineBanner />
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-5 py-6">
+        <h1 className="text-[36px] font-extrabold">Set up a speaker</h1>
+        {error && <p className="rounded-2xl bg-danger px-4 py-3 text-ink">{error}</p>}
+
+        {step.k === 'intro' && (
+          <>
+            <p className="text-[30px] font-bold">{PROMPT}</p>
+            <p className="text-[24px] opacity-75">For example: {EXAMPLE}</p>
+            <div className="flex flex-col gap-2">
+              <span className="text-[22px] opacity-80">I’ll be speaking in:</span>
+              <LangToggle value={caregiverLang} onChange={setCaregiverLang} />
+            </div>
+            <BigButton
+              variant={listening ? 'danger' : 'primary'}
+              className="min-h-32 text-[36px]"
+              disabled={rec.state === 'processing'}
+              onClick={() => {
+                // Say the prompt first, then listen, so the mic doesn't record the app's own voice.
+                if (listening) toggleRecord();
+                else void speak(PROMPT, 'en').then(toggleRecord);
+              }}
+            >
+              {listening ? (rec.silenceMs > 700 ? 'Still listening… tap when done' : 'Listening… tap when done') : '🎤 Tap and describe the speaker'}
+            </BigButton>
+            {step.typing ? (
+              <div className={card}>
+                <label htmlFor="describe" className="text-[26px] font-bold">Type it instead</label>
+                <textarea id="describe" value={typed} onChange={(e) => setTyped(e.target.value)} rows={4} className="rounded-2xl bg-paper p-4 text-[26px] text-ink" />
+                <BigButton disabled={!typed.trim()} onClick={() => void parse(typed)}>Read it</BigButton>
+              </div>
+            ) : (
+              <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: true })}>⌨️ Type instead</BigButton>
+            )}
+            <BigButton variant="secondary" className="border-accent" onClick={() => void loadDemo()}>
+              ▶ Load demo speaker (Murugan)
+            </BigButton>
+            {current && (
+              <BigButton variant="secondary" onClick={() => go('speak')}>
+                ← Back to {current.name}
+              </BigButton>
+            )}
+          </>
+        )}
+
+        {step.k === 'busy' && (
+          <div className="flex flex-col items-center gap-4 py-10">
+            <span aria-hidden className="h-14 w-14 animate-spin rounded-full border-4 border-paper/30 border-t-accent" />
+            <p>{step.label}</p>
+          </div>
+        )}
+
+        {step.k === 'review' && (
+          <>
+            <p className="text-[28px] font-bold">Is this right? Fix anything below.</p>
+            {typed && <p className="text-[22px] italic opacity-60">Heard: “{typed}”</p>}
+
+            <section className={card}>
+              <label htmlFor="name" className="text-[26px] font-bold">Name</label>
+              <input id="name" className={input} value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+            </section>
+
+            <section className={card}>
+              <h2 className="text-[26px] font-bold">Family</h2>
+              {draft.family.map((f, i) => (
+                <div key={i} className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto] gap-2">
+                  <input aria-label="Family member name" className={input} value={f.name} onChange={(e) => setFamily(i, { name: e.target.value })} />
+                  <input aria-label="Relation" className={input} value={f.relation} onChange={(e) => setFamily(i, { relation: e.target.value })} />
+                  <BigButton variant="secondary" aria-label={`Remove ${f.name}`} onClick={() => setDraft({ ...draft, family: draft.family.filter((_, j) => j !== i) })}>✗</BigButton>
+                </div>
+              ))}
+              <BigButton variant="secondary" onClick={() => setDraft({ ...draft, family: [...draft.family, { name: '', relation: 'family' }] })}>+ Add family member</BigButton>
+            </section>
+
+            <section className={card}>
+              <h2 className="text-[26px] font-bold">Languages {draft.languages[0] && <span className="opacity-70">(main: {LANG_NAMES[draft.languages[0] as Lang] ?? draft.languages[0]})</span>}</h2>
+              <div className="grid grid-cols-3 gap-2">
+                {ALL_LANGS.map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-pressed={draft.languages.includes(l)}
+                    onClick={() => toggleLang(l)}
+                    className={`min-h-20 rounded-2xl text-[28px] font-bold ${draft.languages.includes(l) ? 'bg-paper text-ink' : 'border-2 border-paper/40'}`}
+                  >
+                    {LANG_NAMES[l]}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className={card}>
+              <h2 className="text-[26px] font-bold">Meals and medicines</h2>
+              {draft.routine.map((r, i) => (
+                <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
+                  <div className="grid grid-cols-[auto_1fr] items-center gap-2">
+                    <span aria-hidden className="text-[36px]">{r.type === 'meal' ? '🍚' : '💊'}</span>
+                    <input
+                      aria-label={r.type === 'meal' ? 'Meal' : 'Medicine'}
+                      className={input}
+                      value={(r.type === 'meal' ? r.label : r.name) ?? ''}
+                      onChange={(e) => setRoutine(i, r.type === 'meal' ? { label: e.target.value } : { name: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-[1fr_auto] gap-2">
+                    <input aria-label="Time" type="time" className={input} value={r.time} onChange={(e) => setRoutine(i, { time: e.target.value })} />
+                    <BigButton variant="secondary" aria-label="Remove" onClick={() => setDraft({ ...draft, routine: draft.routine.filter((_, j) => j !== i) })}>✗</BigButton>
+                  </div>
+                </div>
+              ))}
+              <div className="grid grid-cols-2 gap-2">
+                <BigButton variant="secondary" className="text-[26px]" onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'meal', label: 'Lunch', time: '13:00' }] })}>+ Meal</BigButton>
+                <BigButton variant="secondary" className="px-3 text-[26px]" onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'medicine', name: 'Tablet', time: '08:00' }] })}>+ Medicine</BigButton>
+              </div>
+            </section>
+
+            <BigButton className="min-h-28 bg-ok text-[34px]" onClick={() => void save()}>✓ Yes, save</BigButton>
+            <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: false })}>🎤 Say it again</BigButton>
+          </>
+        )}
+
+        {step.k === 'starters' && saved && step.phrases[step.i] && (
+          <>
+            <p className="text-[24px] opacity-80">
+              Teach Vispr Flow {saved.name}’s voice · {step.i + 1} / {step.phrases.length}
+            </p>
+            <div className={`${card} items-center text-center`}>
+              <p className="text-[28px]">Ask {saved.name} to say:</p>
+              <div className="text-[72px]" aria-hidden>{step.phrases[step.i].icon}</div>
+              <p className="text-[40px] font-extrabold leading-tight">{phraseText(step.phrases[step.i], (saved.languages[0] as Lang) ?? 'en')}</p>
+              <p className="text-[28px] opacity-80">{step.phrases[step.i].meaningEn}</p>
+            </div>
+            <BigButton variant={listening ? 'danger' : 'primary'} className="min-h-28 text-[34px]" disabled={rec.state === 'processing' || step.heard === '…'} onClick={toggleRecord}>
+              {listening ? 'Listening… tap when done' : step.heard && step.heard !== '…' ? '🎤 Record again' : `🎤 Record ${saved.name}`}
+            </BigButton>
+            {step.heard && <p className="text-center text-[28px]">{step.heard === '…' ? 'Saving…' : <>Heard: “{step.heard}” <span className="text-ok">✓ saved</span></>}</p>}
+            {step.error && <p className="text-danger">{step.error}</p>}
+            <div className="grid grid-cols-2 gap-3">
+              <BigButton variant="secondary" onClick={nextStarter}>Skip</BigButton>
+              <BigButton disabled={!step.heard || step.heard === '…'} onClick={nextStarter}>
+                {step.i + 1 >= step.phrases.length ? 'Finish ✓' : 'Next →'}
+              </BigButton>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
