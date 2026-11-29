@@ -46,7 +46,16 @@ function feedbackTarget(item: Candidate | Phrase, replyLang: Lang): { phraseId: 
   return { phraseId: item.phraseId };
 }
 
-export default function Speak() {
+type SpeakProps = {
+  /** Inside Conversation: no header/nav; reports each thing said so it becomes a speaker turn. */
+  embedded?: boolean;
+  onSaid?: (said: Said) => void;
+  ttsVolume?: number;
+};
+
+export type { Said };
+
+export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: SpeakProps = {}) {
   const { profile, uiLang, replyLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go } = useApp();
   const rec = useRecorder();
   const yesRec = useRecorder();
@@ -73,19 +82,22 @@ export default function Speak() {
       setCaregiverText('');
       setView({ k: 'done', said });
       refreshPhrases();
+      onSaid?.(said);
     },
-    [refreshPhrases],
+    [refreshPhrases, onSaid],
   );
 
   /** Speak a phrase to the listener in the reply language and log the choice. */
   const choose = useCallback(
     (item: Candidate | Phrase, res: UnderstandResponse | null, outcome: 'picked' | 'confirmed') => {
       const text = phraseText(item, replyLang);
-      void speak(text, replyLang);
-      if (res) void api.feedback({ utteranceId: res.utteranceId, outcome, ...feedbackTarget(item, replyLang) }).catch(() => undefined);
+      void speak(text, replyLang, { volume: ttsVolume });
+      // Which card (1-based) was chosen — drives the clarity score. Tiles after a miss have no rank.
+      const rank = res && 'phraseId' in item ? res.candidates.indexOf(item) + 1 || undefined : undefined;
+      if (res) void api.feedback({ utteranceId: res.utteranceId, outcome, rank, ...feedbackTarget(item, replyLang) }).catch(() => undefined);
       finish({ text, icon: item.icon, meaningEn: item.meaningEn, learned: Boolean(res) });
     },
-    [replyLang, finish],
+    [replyLang, finish, ttsVolume],
   );
 
   const toRetry = useCallback(
@@ -114,7 +126,7 @@ export default function Speak() {
       if (res.route === 'speak' && res.candidates[0]) {
         const cand = res.candidates[0];
         setView({ k: 'spoken', res, cand });
-        void speak(phraseText(cand, replyLang), replyLang);
+        void speak(phraseText(cand, replyLang), replyLang, { volume: ttsVolume });
         clearConfirm();
         confirmTimer.current = setTimeout(() => {
           // No tap inside the window: recorded, not learned from.
@@ -267,7 +279,7 @@ export default function Speak() {
     const text = caregiverText.trim();
     if (!text) return;
     if (res) void api.feedback({ utteranceId: res.utteranceId, phraseId: null, outcome: 'picked', correctedText: text }).catch(() => undefined);
-    void speak(text, replyLang);
+    void speak(text, replyLang, { volume: ttsVolume });
     finish({ text, icon: '💬', meaningEn: text, learned: Boolean(res) });
   };
 
@@ -275,13 +287,17 @@ export default function Speak() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <EngineBanner />
-      <header className="flex flex-col gap-3 px-5 pt-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-[32px] font-extrabold">Vispr Flow · {profile.name}</h1>
-        </div>
-        <LangToggle value={replyLang} onChange={setReplyLang} />
-      </header>
+      {!embedded && (
+        <>
+          <EngineBanner />
+          <header className="flex flex-col gap-3 px-5 pt-4">
+            <div className="flex items-center justify-between">
+              <h1 className="text-[32px] font-extrabold">Vispr Flow · {profile.name}</h1>
+            </div>
+            <LangToggle value={replyLang} onChange={setReplyLang} />
+          </header>
+        </>
+      )}
 
       {rec.noisy && listening && (
         <div className="mx-5 mt-3 rounded-3xl bg-warn px-5 py-3 text-ink">
@@ -392,17 +408,23 @@ export default function Speak() {
           </div>
         )}
 
-        {view.k === 'idle' && (
+        {view.k === 'idle' && !embedded && (
           <nav className="mt-auto grid w-full grid-cols-2 gap-3" aria-label="More">
-            <BigButton variant="secondary" className="text-[28px]" onClick={() => go('tiles')}>
+            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('tiles')}>
               🔲 <Bilingual k="tiles" lang={uiLang} />
             </BigButton>
-            <BigButton variant="secondary" className="text-[28px]" onClick={() => go('setup')}>
+            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('conversation')}>
+              💬 <Bilingual k="conversation" lang={uiLang} />
+            </BigButton>
+            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('progress')}>
+              📈 <Bilingual k="progress" lang={uiLang} />
+            </BigButton>
+            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('setup')}>
               ⚙️ <Bilingual k="setup" lang={uiLang} />
             </BigButton>
           </nav>
         )}
-        {noVoice && view.k === 'idle' && <p className="text-center text-[20px] opacity-70"><Bilingual k="noVoice" lang={uiLang} /></p>}
+        {noVoice && view.k === 'idle' && !embedded && <p className="text-center text-[20px] opacity-70"><Bilingual k="noVoice" lang={uiLang} /></p>}
       </main>
       <Toast text={toast} onDone={() => setToast(null)} />
     </div>

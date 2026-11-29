@@ -3,6 +3,8 @@ import Emergency from './screens/Emergency';
 import Setup from './screens/Setup';
 import Speak from './screens/Speak';
 import Tiles from './screens/Tiles';
+import Conversation from './screens/Conversation';
+import Progress from './screens/Progress';
 import { AppProvider, useApp } from './state';
 
 function Screens() {
@@ -18,6 +20,8 @@ function Screens() {
   if (screen === 'setup' || !profile) return <Setup />;
   if (screen === 'emergency') return <Emergency />;
   if (screen === 'tiles') return <Tiles />;
+  if (screen === 'conversation') return <Conversation />;
+  if (screen === 'progress') return <Progress />;
   return <Speak />;
 }
 

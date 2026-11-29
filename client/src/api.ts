@@ -107,6 +107,18 @@ function localTime(): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+export type Turn = { id: number; role: 'speaker' | 'listener'; text: string; createdAt?: string };
+export type DayStat = { date: string; attempts: number; firstGuess: number; clarity: number | null };
+export type Progress = {
+  ok: boolean;
+  today: DayStat;
+  days: DayStat[];
+  learningCurve: { n: number; at: string; accuracy: number }[];
+  totalAttempts: number;
+  phrasesLearned: number;
+  needsPractice: { phraseId: number; meaningEn: string; texts: PhraseTexts; icon: string | null; misses: number; heardSamples: string[] }[];
+};
+
 export const api = {
   health: () => request<Health>('/api/health'),
   transcribe: ({ audio, profileId, sessionId, lang }: TranscribeArgs) => {
@@ -129,7 +141,7 @@ export const api = {
     // Hybrid decoding may wait on the LLM (server caps it with LLM_TIMEOUT_MS, then falls back).
     return request<UnderstandResponse>('/api/understand', { method: 'POST', body: form }, 30_000);
   },
-  feedback: (body: { utteranceId: number; phraseId: number | null; outcome: Outcome; correctedText?: string; freeText?: { en: string; native?: string } }) =>
+  feedback: (body: { utteranceId: number; phraseId: number | null; outcome: Outcome; correctedText?: string; freeText?: { en: string; native?: string }; rank?: number }) =>
     request<{ ok: boolean; learned: boolean; phraseId: number | null; reward: number | null }>('/api/feedback', json(body)),
   profile: (id?: number) => request<{ ok: boolean; profile: Profile }>(`/api/profile${id ? `?id=${id}` : ''}`),
   saveProfile: (p: ProfileInput) => request<{ ok: boolean; profile: Profile }>('/api/profile', json(p)),
@@ -141,6 +153,10 @@ export const api = {
     form.append('audio', audio, 'speech.wav');
     return request<{ ok: boolean; heardText: string; engine: string; learned: boolean }>(`/api/phrases/${phraseId}/record`, { method: 'POST', body: form }, 60_000);
   },
+  turn: (body: { sessionId: string; profileId: number; role: 'speaker' | 'listener'; text: string; lang?: Lang; translateTo?: Lang }) =>
+    request<{ ok: boolean; id: number; translation: string | null; translationAvailable: boolean }>('/api/conversation/turn', json(body), 20_000),
+  transcript: (sessionId: string) => request<{ ok: boolean; turns: Turn[] }>(`/api/conversation/${encodeURIComponent(sessionId)}`),
+  progress: (profileId: number) => request<Progress>(`/api/progress?profileId=${profileId}`),
   yesNo: (audio: Blob, profileId: number) => {
     const form = new FormData();
     form.append('audio', audio, 'speech.wav');

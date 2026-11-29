@@ -39,6 +39,13 @@ const labels = {
   offlineQueued: { en: "You're offline. The alert is saved and will be logged when the internet is back.", ta: 'இணையம் இல்லை. எச்சரிக்கை சேமிக்கப்பட்டது; இணையம் வந்ததும் பதிவாகும்.', hi: 'इंटरनेट नहीं है। अलर्ट सहेजा गया, इंटरनेट आने पर दर्ज होगा।' },
   imOkay: { en: "I'm okay now", ta: 'இப்போது நான் நலம்', hi: 'अब मैं ठीक हूँ' },
   cancelled: { en: 'Cancelled. No alert was sent.', ta: 'ரத்து செய்யப்பட்டது. எச்சரிக்கை அனுப்பப்படவில்லை.', hi: 'रद्द किया गया। कोई अलर्ट नहीं भेजा गया।' },
+  conversation: { en: 'Conversation', ta: 'உரையாடல்', hi: 'बातचीत' },
+  progress: { en: 'Progress', ta: 'முன்னேற்றம்', hi: 'प्रगति' },
+  speakerTalks: { en: 'Speaker talks', ta: 'நான் பேச', hi: 'मैं बोलूँ' },
+  reply: { en: 'Reply', ta: 'பதில்', hi: 'जवाब' },
+  callMode: { en: 'Call mode', ta: 'அழைப்பு', hi: 'कॉल मोड' },
+  callNote: { en: 'Put your call on speaker. Vispr Flow speaks for you and shows what they say.', ta: 'அழைப்பை ஸ்பீக்கரில் வையுங்கள். Vispr Flow உங்களுக்காகப் பேசி, அவர்கள் சொல்வதைக் காட்டும்.', hi: 'कॉल स्पीकर पर रखें। Vispr Flow आपके लिए बोलेगा और उनकी बात दिखाएगा।' },
+  shareTranscript: { en: 'Share transcript', ta: 'உரையைப் பகிர்', hi: 'बातचीत साझा करें' },
 } satisfies Record<string, Record<Lang, string>>;
 
 export type LabelKey = keyof typeof labels;

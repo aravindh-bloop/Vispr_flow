@@ -6,9 +6,11 @@ import { kv } from './idb';
 import { asLang } from './i18n';
 import { flushQueue, useOnline } from './offline';
 
-export type Screen = 'speak' | 'setup' | 'tiles' | 'emergency' | 'dev-stt';
+export type Screen = 'speak' | 'setup' | 'tiles' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
 
-const PATHS: Record<Screen, string> = { speak: '/', setup: '/setup', tiles: '/tiles', emergency: '/emergency', 'dev-stt': '/dev/stt' };
+const PATHS: Record<Screen, string> = {
+  speak: '/', setup: '/setup', tiles: '/tiles', conversation: '/conversation', progress: '/progress', emergency: '/emergency', 'dev-stt': '/dev/stt',
+};
 function screenFromPath(path: string): Screen {
   return (Object.entries(PATHS).find(([, p]) => p === path)?.[0] as Screen | undefined) ?? 'speak';
 }
