@@ -17,6 +17,7 @@ const labels = {
   didYouMean: { en: 'Did you mean…', ta: 'இதுவா…', hi: 'क्या यह…' },
   noneOfThese: { en: 'None of these', ta: 'இவை எதுவும் இல்லை', hi: 'इनमें से कोई नहीं' },
   sayAgain: { en: "I didn't catch that. Please say it again, slowly.", ta: 'புரியவில்லை. மெதுவாக மீண்டும் சொல்லுங்கள்.', hi: 'समझ नहीं आया। धीरे से फिर बोलिए।' },
+  notKnownYet: { en: "I heard you, but I don't know that one yet. Say it again, or tap a picture.", ta: 'கேட்டேன், ஆனால் அது இன்னும் தெரியாது. மீண்டும் சொல்லுங்கள் அல்லது படத்தைத் தட்டுங்கள்.', hi: 'सुन लिया, पर यह अभी नहीं पता। फिर बोलिए या तस्वीर दबाइए।' },
   orTapTile: { en: 'Or tap what you need', ta: 'அல்லது தேவையானதைத் தட்டுங்கள்', hi: 'या जो चाहिए उसे दबाएँ' },
   caregiverHelp: { en: 'Caregiver: say or type what they meant', ta: 'பராமரிப்பாளர்: அவர் சொன்னதைச் சொல்லுங்கள் அல்லது எழுதுங்கள்', hi: 'देखभालकर्ता: उनका मतलब बोलें या लिखें' },
   save: { en: 'Save', ta: 'சேமி', hi: 'सेव करें' },

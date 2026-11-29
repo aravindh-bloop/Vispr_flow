@@ -83,7 +83,8 @@ export default function Speak() {
   const toRetry = useCallback(
     (res: UnderstandResponse | null) => {
       failures.current += 1;
-      void speak(say('sayAgain', uiLang), uiLang);
+      // Heard words that aren't a known phrase ≠ didn't hear anything.
+      void speak(say(res?.heardText.trim() ? 'notKnownYet' : 'sayAgain', uiLang), uiLang);
       setView({ k: 'retry', res });
     },
     [uiLang],
@@ -341,7 +342,10 @@ export default function Speak() {
 
         {view.k === 'retry' && (
           <div className="flex w-full flex-col gap-4">
-            <p className="text-center text-[30px] font-bold"><Bilingual k="sayAgain" lang={uiLang} /></p>
+            <p className="text-center text-[30px] font-bold">
+              <Bilingual k={view.res?.heardText.trim() ? 'notKnownYet' : 'sayAgain'} lang={uiLang} />
+            </p>
+            {view.res?.heardText.trim() && <p className="text-center text-[26px] italic opacity-70">Heard: “{view.res.heardText}”</p>}
             <BigButton className="min-h-28 text-[36px]" onClick={onMic}>
               🎤 <Bilingual k="tapToSpeak" lang={uiLang} />
             </BigButton>
