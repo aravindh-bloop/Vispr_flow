@@ -12,6 +12,21 @@ Then open http://localhost:3000.
 
 **Keys are optional.** With no `.env` the app runs entirely on its local engine (on-device Whisper + our phonetic decoder + browser speech). Copy `.env.example` to `.env` and add keys for higher accuracy.
 
+## Using it
+
+1. **Setup (caregiver):** tap the mic and describe the speaker, e.g. *"His name is Murugan, wife Lakshmi, son Karthik,
+   speaks Tamil and English, lunch at 1, BP tablet at 8."* Check the cards (everything is editable), then have the
+   speaker say 10 starter phrases. Each one becomes a confirmed sample of their voice. Judges: **Load demo speaker
+   (Murugan)** skips all of this and comes with pre-learned slurred forms.
+2. **Speak:** tap once and speak. Pauses are fine: it waits until 4 s of silence after speech.
+   - Confident (≥ 80%): it says the phrase aloud in the listener's language (தமிழ் / English / हिंदी toggle); tap ✓ within
+     8 s to teach it.
+   - Unsure (50–80%): three big cards; tap one, or say your "yes" while the right one lights up.
+   - Lost (< 50%): "please say it again" plus a grid of tiles; after two misses the caregiver can say or type the meaning.
+   - Emergency words jump straight to the emergency screen.
+3. It learns from every ✓, card and tile. Say the same thing again later and it shows
+   *"Understood faster than last time: 28% → 82%"*.
+
 ## How Vispr Flow understands (keyless)
 
 1. **Speech → text:** local Whisper (`Xenova/whisper-base`, on the server, offline) or Wispr Flow when a key is set.

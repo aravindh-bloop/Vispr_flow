@@ -1,0 +1,387 @@
+/**
+ * Home screen: tap once, speak, and Vispr Flow says it for you.
+ *
+ *   idle → listening → thinking → spoken (≥ 0.80, auto-spoken, ✓/✗ for 8 s)
+ *                               → pick   (0.50–0.80, 3 cards, cycle + voice "yes")
+ *                               → retry  (< 0.50, "say it again" + tiles; caregiver input after 2 failures)
+ *                               → emergency screen
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, type Candidate, type Phrase, type UnderstandResponse } from '../api';
+import { chime } from '../audio/chime';
+import { RECORDER, useRecorder, type RecordingResult } from '../audio/recorder';
+import { speak, stopSpeaking, voicesAvailable } from '../audio/tts';
+import { Bilingual } from '../components/Bilingual';
+import { BigButton } from '../components/BigButton';
+import { CandidateCard, phraseText } from '../components/CandidateCard';
+import { EngineBanner } from '../components/EngineBanner';
+import { LangToggle } from '../components/LangToggle';
+import { ListeningRing } from '../components/ListeningRing';
+import { TilesGrid } from '../components/TilesGrid';
+import { Toast } from '../components/Toast';
+import { say } from '../i18n';
+import { useApp } from '../state';
+
+const CONFIRM_WINDOW_MS = 8000;
+const CYCLE_MS = 2500;
+const DONE_MS = 5000;
+
+type Said = { text: string; icon: string | null; meaningEn: string; learned: boolean };
+type View =
+  | { k: 'idle'; note?: string }
+  | { k: 'listening' }
+  | { k: 'thinking'; heard?: string }
+  | { k: 'spoken'; res: UnderstandResponse; cand: Candidate }
+  | { k: 'pick'; res: UnderstandResponse; cards: Candidate[]; afterReject: boolean }
+  | { k: 'retry'; res: UnderstandResponse | null }
+  | { k: 'done'; said: Said };
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+export default function Speak() {
+  const { profile, uiLang, replyLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go } = useApp();
+  const rec = useRecorder();
+  const yesRec = useRecorder();
+  const careRec = useRecorder();
+  const [view, setView] = useState<View>({ k: 'idle' });
+  const [toast, setToast] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState(0);
+  const [caregiverText, setCaregiverText] = useState('');
+  const failures = useRef(0);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const highlightRef = useRef(0);
+  const highlightAtYes = useRef(0);
+  highlightRef.current = highlight;
+
+  const clearConfirm = () => {
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+    confirmTimer.current = null;
+  };
+
+  const finish = useCallback(
+    (said: Said) => {
+      failures.current = 0;
+      setCaregiverText('');
+      setView({ k: 'done', said });
+      refreshPhrases();
+    },
+    [refreshPhrases],
+  );
+
+  /** Speak a phrase to the listener in the reply language and log the choice. */
+  const choose = useCallback(
+    (item: Candidate | Phrase, res: UnderstandResponse | null, outcome: 'picked' | 'confirmed') => {
+      const text = phraseText(item, replyLang);
+      void speak(text, replyLang);
+      const phraseId = 'phraseId' in item ? item.phraseId : item.id;
+      if (res) void api.feedback({ utteranceId: res.utteranceId, phraseId, outcome }).catch(() => undefined);
+      finish({ text, icon: item.icon, meaningEn: item.meaningEn, learned: Boolean(res) });
+    },
+    [replyLang, finish],
+  );
+
+  const toRetry = useCallback(
+    (res: UnderstandResponse | null) => {
+      failures.current += 1;
+      void speak(say('sayAgain', uiLang), uiLang);
+      setView({ k: 'retry', res });
+    },
+    [uiLang],
+  );
+
+  const handle = useCallback(
+    (res: UnderstandResponse) => {
+      if (res.emergency) {
+        void api.feedback({ utteranceId: res.utteranceId, phraseId: res.candidates[0]?.phraseId ?? null, outcome: 'emergency' }).catch(() => undefined);
+        go('emergency', { res });
+        return;
+      }
+      if (res.route === 'speak' && res.candidates[0]) {
+        const cand = res.candidates[0];
+        setView({ k: 'spoken', res, cand });
+        void speak(phraseText(cand, replyLang), replyLang);
+        clearConfirm();
+        confirmTimer.current = setTimeout(() => {
+          // No tap inside the window: recorded, not learned from.
+          void api.feedback({ utteranceId: res.utteranceId, phraseId: cand.phraseId, outcome: 'spoken_auto' }).catch(() => undefined);
+          failures.current = 0;
+          setView({ k: 'idle' });
+        }, CONFIRM_WINDOW_MS);
+        return;
+      }
+      if (res.route === 'pick' && res.candidates.length) {
+        setHighlight(0);
+        setView({ k: 'pick', res, cards: res.candidates, afterReject: false });
+        return;
+      }
+      void api.feedback({ utteranceId: res.utteranceId, phraseId: null, outcome: 'retry' }).catch(() => undefined);
+      toRetry(res);
+    },
+    [go, replyLang, toRetry],
+  );
+
+  // Main recorder → transcribe → understand.
+  useEffect(() => {
+    rec.onResult(async (r: RecordingResult) => {
+      if (!profile) return;
+      if (!r.speechDetected) {
+        setView({ k: 'idle', note: say('sayAgain', uiLang) });
+        return;
+      }
+      setView({ k: 'thinking' });
+      try {
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId });
+        setView({ k: 'thinking', heard: stt.text });
+        handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine }));
+      } catch {
+        toRetry(null); // STT/server failure → tiles still work
+      }
+    });
+  }, [rec, profile, sessionId, handle, toRetry, uiLang]);
+
+  // Pick: softly read the options, then cycle the highlight and listen for the speaker's "yes".
+  const pickKey = view.k === 'pick' ? `${view.res.utteranceId}-${view.afterReject}` : null;
+  useEffect(() => {
+    if (view.k !== 'pick') return;
+    const cards = view.cards;
+    let alive = true;
+    let cycle: ReturnType<typeof setInterval> | null = null;
+    const prompt = cards.map((c) => phraseText(c, uiLang)).join('? ') + '?';
+    void speak(prompt, uiLang, { volume: 0.6 }).then(() => {
+      if (!alive) return;
+      cycle = setInterval(() => {
+        if (yesRec.state !== 'recording') setHighlight((h) => (h + 1) % cards.length);
+      }, CYCLE_MS);
+      void yesRec.start({ autoListen: true });
+    });
+    return () => {
+      alive = false;
+      if (cycle) clearInterval(cycle);
+      yesRec.cancel();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only for a new set of cards
+  }, [pickKey]);
+
+  useEffect(() => {
+    if (yesRec.state === 'recording') highlightAtYes.current = highlightRef.current;
+  }, [yesRec.state]);
+
+  useEffect(() => {
+    yesRec.onResult(async (r) => {
+      if (view.k !== 'pick' || !profile) return;
+      const card = view.cards[highlightAtYes.current];
+      try {
+        const { answer } = await api.yesNo(r.wav, profile.id);
+        if (answer === 'yes' && card) {
+          choose(card, view.res, 'picked');
+          return;
+        }
+        if (answer === 'no') setHighlight((h) => (h + 1) % view.cards.length);
+      } catch {
+        // ignore; tapping still works
+      }
+      void yesRec.start({ autoListen: true });
+    });
+  }, [yesRec, view, profile, choose]);
+
+  // Caregiver can *say* the correction; transcribed in the listener's (reply) language.
+  useEffect(() => {
+    careRec.onResult(async (r) => {
+      if (!profile || !r.speechDetected) return;
+      try {
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, lang: [replyLang] });
+        setCaregiverText(stt.text);
+      } catch {
+        // typing still works
+      }
+    });
+  }, [careRec, profile, replyLang]);
+
+  // "Done" view returns to idle on its own.
+  useEffect(() => {
+    if (view.k !== 'done') return;
+    const id = setTimeout(() => setView({ k: 'idle' }), DONE_MS);
+    return () => clearTimeout(id);
+  }, [view]);
+
+  useEffect(() => () => clearConfirm(), []);
+
+  if (!profile) return null;
+
+  const listening = rec.state === 'recording' || rec.state === 'armed';
+  const onMic = () => {
+    if (listening) {
+      rec.stop();
+      return;
+    }
+    stopSpeaking();
+    clearConfirm();
+    yesRec.cancel();
+    chime();
+    setView({ k: 'listening' });
+    void rec.start();
+  };
+
+  const onConfirm = (v: Extract<View, { k: 'spoken' }>) => {
+    clearConfirm();
+    void api.feedback({ utteranceId: v.res.utteranceId, phraseId: v.cand.phraseId, outcome: 'confirmed' }).catch(() => undefined);
+    const prev = v.res.previous;
+    if (prev && prev.route !== 'speak' && v.cand.confidence >= 0.8 && v.cand.confidence > prev.confidence) {
+      setToast(`Understood faster than last time: ${pct(prev.confidence)} → ${pct(v.cand.confidence)}`);
+    }
+    finish({ text: phraseText(v.cand, replyLang), icon: v.cand.icon, meaningEn: v.cand.meaningEn, learned: true });
+  };
+
+  const onWrong = (v: Extract<View, { k: 'spoken' }>) => {
+    clearConfirm();
+    stopSpeaking();
+    void api.feedback({ utteranceId: v.res.utteranceId, phraseId: v.cand.phraseId, outcome: 'rejected' }).catch(() => undefined);
+    const rest = v.res.candidates.filter((c) => c.phraseId !== v.cand.phraseId);
+    if (!rest.length) return toRetry(v.res);
+    setHighlight(0);
+    setView({ k: 'pick', res: v.res, cards: rest, afterReject: true });
+  };
+
+  const onNone = (v: Extract<View, { k: 'pick' }>) => {
+    yesRec.cancel();
+    if (!v.afterReject) void api.feedback({ utteranceId: v.res.utteranceId, phraseId: null, outcome: 'retry' }).catch(() => undefined);
+    toRetry(v.res);
+  };
+
+  const submitCaregiver = (res: UnderstandResponse | null) => {
+    const text = caregiverText.trim();
+    if (!text) return;
+    if (res) void api.feedback({ utteranceId: res.utteranceId, phraseId: null, outcome: 'picked', correctedText: text }).catch(() => undefined);
+    void speak(text, replyLang);
+    finish({ text, icon: '💬', meaningEn: text, learned: Boolean(res) });
+  };
+
+  const noVoice = health && health.engines.tts === 'browser' && !voicesAvailable()[replyLang];
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <EngineBanner />
+      <header className="flex flex-col gap-3 px-5 pt-4">
+        <div className="flex items-center justify-between">
+          <h1 className="text-[32px] font-extrabold">Vispr Flow · {profile.name}</h1>
+        </div>
+        <LangToggle value={replyLang} onChange={setReplyLang} />
+      </header>
+
+      {rec.noisy && listening && (
+        <div className="mx-5 mt-3 rounded-3xl bg-warn px-5 py-3 text-ink">
+          <Bilingual k="tooNoisy" lang={uiLang} className="font-bold" />
+        </div>
+      )}
+
+      <main className="flex flex-1 flex-col items-center gap-5 px-5 py-5">
+        {(view.k === 'idle' || view.k === 'listening' || view.k === 'thinking' || view.k === 'done') && (
+          <>
+            <ListeningRing active={listening} level={rec.level} onClick={onMic} disabled={rec.state === 'processing' || view.k === 'thinking'}>
+              {listening ? <Bilingual k={rec.noisy ? 'tapWhenDone' : 'stop'} lang={uiLang} /> : <Bilingual k="tapToSpeak" lang={uiLang} />}
+            </ListeningRing>
+            <div className="min-h-[4em] text-center" aria-live="polite">
+              {view.k === 'listening' && listening && (
+                <Bilingual k={rec.silenceMs >= RECORDER.PAUSE_NOTICE_MS ? 'stillListening' : 'listening'} lang={uiLang} />
+              )}
+              {(view.k === 'thinking' || rec.state === 'processing') && (
+                <div className="flex flex-col items-center gap-2">
+                  <span aria-hidden className="h-12 w-12 animate-spin rounded-full border-4 border-paper/30 border-t-accent" />
+                  <Bilingual k="understanding" lang={uiLang} />
+                  {view.k === 'thinking' && view.heard && <p className="text-[24px] italic opacity-50">“{view.heard}”</p>}
+                </div>
+              )}
+              {view.k === 'idle' && view.note && <p>{view.note}</p>}
+              {rec.error && <p className="text-danger">Microphone: {rec.error.message}</p>}
+            </div>
+            {view.k === 'done' && (
+              <div className="w-full rounded-3xl bg-panel p-6 text-center">
+                <div className="text-[64px]" aria-hidden>{view.said.icon}</div>
+                <p className="text-[40px] font-extrabold leading-tight">{view.said.text}</p>
+                {view.said.text !== view.said.meaningEn && <p className="text-[28px] opacity-80">{view.said.meaningEn}</p>}
+                {view.said.learned && <p className="mt-2 text-[28px] font-bold text-ok"><Bilingual k="learned" lang={uiLang} /></p>}
+              </div>
+            )}
+          </>
+        )}
+
+        {view.k === 'spoken' && (
+          <div className="flex w-full flex-col gap-5">
+            <div className="rounded-3xl bg-panel p-6 text-center">
+              <div className="text-[72px]" aria-hidden>{view.cand.icon}</div>
+              <p className="text-[40px] font-extrabold leading-tight">{phraseText(view.cand, replyLang)}</p>
+              {phraseText(view.cand, replyLang) !== view.cand.meaningEn && <p className="text-[28px] opacity-80">{view.cand.meaningEn}</p>}
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <BigButton className="min-h-28 bg-ok text-[36px]" onClick={() => onConfirm(view)}>
+                ✓ <Bilingual k="correct" lang={uiLang} />
+              </BigButton>
+              <BigButton variant="danger" className="min-h-28 text-[36px]" onClick={() => onWrong(view)}>
+                ✗ <Bilingual k="wrong" lang={uiLang} />
+              </BigButton>
+            </div>
+          </div>
+        )}
+
+        {view.k === 'pick' && (
+          <div className="flex w-full flex-col gap-4">
+            <p className="text-center text-[32px] font-bold"><Bilingual k="didYouMean" lang={uiLang} /></p>
+            {view.cards.map((c, i) => (
+              <CandidateCard key={c.phraseId} item={c} lang={replyLang} highlighted={i === highlight} onClick={() => choose(c, view.res, 'picked')} />
+            ))}
+            <p className="text-center text-[24px] opacity-75">
+              <Bilingual k="sayYes" lang={uiLang} />
+              {yesRec.state === 'recording' && ' 🎤'}
+            </p>
+            <BigButton variant="secondary" onClick={() => onNone(view)}>
+              <Bilingual k="noneOfThese" lang={uiLang} />
+            </BigButton>
+          </div>
+        )}
+
+        {view.k === 'retry' && (
+          <div className="flex w-full flex-col gap-4">
+            <p className="text-center text-[30px] font-bold"><Bilingual k="sayAgain" lang={uiLang} /></p>
+            <BigButton className="min-h-28 text-[36px]" onClick={onMic}>
+              🎤 <Bilingual k="tapToSpeak" lang={uiLang} />
+            </BigButton>
+            {failures.current >= 2 && (
+              <div className="flex flex-col gap-3 rounded-3xl border-4 border-accent p-4">
+                <label htmlFor="caregiver-text" className="text-[28px] font-bold"><Bilingual k="caregiverHelp" lang={uiLang} /></label>
+                <input
+                  id="caregiver-text"
+                  value={caregiverText}
+                  onChange={(e) => setCaregiverText(e.target.value)}
+                  className="min-h-20 rounded-2xl bg-paper px-4 text-[30px] text-ink"
+                  placeholder="e.g. I want coffee"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <BigButton
+                    variant={careRec.state === 'recording' ? 'danger' : 'secondary'}
+                    onClick={() => (careRec.state === 'recording' ? careRec.stop() : void careRec.start())}
+                    disabled={careRec.state === 'processing'}
+                  >
+                    🎤 {careRec.state === 'recording' ? <Bilingual k="stop" lang={uiLang} /> : <Bilingual k="speak" lang={uiLang} />}
+                  </BigButton>
+                  <BigButton disabled={!caregiverText.trim()} onClick={() => submitCaregiver(view.res)}>
+                    <Bilingual k="save" lang={uiLang} />
+                  </BigButton>
+                </div>
+              </div>
+            )}
+            <p className="text-center text-[28px]"><Bilingual k="orTapTile" lang={uiLang} /></p>
+            <TilesGrid phrases={phrases} lang={replyLang} onPick={(p) => choose(p, view.res, 'picked')} />
+          </div>
+        )}
+
+        {view.k === 'idle' && (
+          <BigButton variant="secondary" className="mt-auto w-full text-[28px]" onClick={() => go('setup')}>
+            <Bilingual k="setup" lang={uiLang} />
+          </BigButton>
+        )}
+        {noVoice && view.k === 'idle' && <p className="text-center text-[20px] opacity-70"><Bilingual k="noVoice" lang={uiLang} /></p>}
+      </main>
+      <Toast text={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
