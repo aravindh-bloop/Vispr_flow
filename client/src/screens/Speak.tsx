@@ -412,7 +412,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         )}
 
         {view.k === 'idle' && !embedded && (
-          <nav className="mt-auto grid w-full grid-cols-2 gap-3" aria-label="More">
+          <nav className="mt-auto grid w-full grid-cols-2 gap-3 [&>button]:min-w-0 [&>button]:px-3 [&>button]:[overflow-wrap:anywhere]" aria-label="More">
             <BigButton variant="secondary" className="text-[26px]" onClick={() => go('tiles')}>
               🔲 <Bilingual k="tiles" lang={uiLang} />
             </BigButton>
