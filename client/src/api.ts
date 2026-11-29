@@ -114,6 +114,8 @@ export type UnderstandResponse = {
   bandit: { contextKey: string; posteriorMean: number; pulls: number; explored: boolean } | null;
   previous: { utteranceId: number; confidence: number; route: Route } | null;
   heardPhonetic: string;
+  /** Long speech or Whisper noise: probably a TV or other people; nothing was said aloud. */
+  background?: boolean;
   explain?: { phonetic: ExplainCandidate[]; fused: FusedExplain[] | null };
 };
 export type Outcome = 'spoken_auto' | 'confirmed' | 'picked' | 'rejected' | 'retry' | 'emergency';

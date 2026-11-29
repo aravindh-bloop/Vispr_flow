@@ -39,6 +39,13 @@ const labels = {
   skip: { en: 'Skip', ta: 'வேண்டாம்', hi: 'छोड़ें' },
   typeToSpeak: { en: 'Type to speak', ta: 'தட்டச்சு செய்து பேசு', hi: 'लिखकर बोलें' },
   allPhrases: { en: 'All phrases', ta: 'எல்லா சொற்றொடர்களும்', hi: 'सभी वाक्य' },
+  background: {
+    en: 'That sounded like a TV or other people, so nothing was said. Tap and speak when you are ready.',
+    ta: 'அது டிவி அல்லது வேறு யாரோ பேசியது போல இருந்தது, அதனால் எதுவும் சொல்லவில்லை. தயாரானதும் தட்டி பேசுங்கள்.',
+    hi: 'यह टीवी या किसी और की आवाज़ लगी, इसलिए कुछ नहीं बोला। तैयार हों तो दबाकर बोलिए।',
+  },
+  autoListenOn: { en: 'Auto-listen is on', ta: 'தானாகக் கேட்பது இயக்கத்தில்', hi: 'अपने-आप सुनना चालू है' },
+  turnOff: { en: 'Turn off', ta: 'நிறுத்து', hi: 'बंद करें' },
   saidAsHeard: { en: 'Said as heard', ta: 'கேட்டபடியே சொன்னது', hi: 'जैसा सुना वैसा कहा' },
   orDidYouMean: { en: 'Or did you mean…', ta: 'அல்லது இதுவா…', hi: 'या आपका मतलब…' },
   trainVoice: { en: 'Train my voice', ta: 'என் குரலைப் பழக்கு', hi: 'मेरी आवाज़ सिखाएँ' },

@@ -38,7 +38,7 @@ type View =
   | { k: 'thinking'; heard?: string }
   | { k: 'spoken'; res: UnderstandResponse; cand: Candidate }
   | { k: 'pick'; res: UnderstandResponse; cards: Candidate[]; afterReject: boolean }
-  | { k: 'retry'; res: UnderstandResponse | null; serverDown?: boolean }
+  | { k: 'retry'; res: UnderstandResponse | null; serverDown?: boolean; background?: boolean }
   | { k: 'done'; said: Said };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -62,7 +62,7 @@ type SpeakProps = {
 export type { Said };
 
 export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang }: SpeakProps = {}) {
-  const { profile, uiLang, replyLang: appLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go, settings } = useApp();
+  const { profile, uiLang, replyLang: appLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go, settings, updateSettings } = useApp();
   const replyLang: Lang = outLang ?? appLang;
   /** User tapped the ring while auto-listen was waiting: stay paused until they tap to speak again. */
   const autoPaused = useRef(false);
@@ -156,6 +156,12 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
         return;
       }
       void api.feedback({ utteranceId: res.utteranceId, phraseId: null, outcome: 'retry' }).catch(() => undefined);
+      if (res.background) {
+        // A TV / other people: not the speaker's failure, nothing spoken; auto-listen pauses so it can't loop.
+        autoPaused.current = true;
+        setView({ k: 'retry', res, background: true });
+        return;
+      }
       toRetry(res);
     },
     [go, replyLang, uiLang, toRetry],
@@ -441,9 +447,13 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
         {view.k === 'retry' && (
           <div className="flex w-full animate-enter flex-col gap-4">
             <p className="text-center text-[30px] font-bold">
-              <Bilingual k={view.serverDown ? 'serverDown' : view.res?.heardText.trim() ? 'notKnownYet' : 'sayAgain'} lang={uiLang} />
+              <Bilingual k={view.background ? 'background' : view.serverDown ? 'serverDown' : view.res?.heardText.trim() ? 'notKnownYet' : 'sayAgain'} lang={uiLang} />
             </p>
-            {view.res?.heardText.trim() && <p className="text-center text-[26px] italic opacity-70">Heard: “{view.res.heardText}”</p>}
+            {view.res?.heardText.trim() && (
+              <p className="text-center text-[22px] italic opacity-70 [overflow-wrap:break-word]">
+                Heard: “{view.res.heardText.length > 140 ? `${view.res.heardText.slice(0, 140)}…` : view.res.heardText}”
+              </p>
+            )}
             <BigButton className="min-h-28 text-[36px]" onClick={onMic}>
               🎤 <Bilingual k="tapToSpeak" lang={uiLang} />
             </BigButton>
@@ -481,6 +491,23 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
 
         {(view.k === 'spoken' || view.k === 'pick' || (view.k === 'retry' && view.res)) && (
           <ReasoningPanel res={view.res!} lang={uiLang} open={settings.showReasoning} />
+        )}
+
+        {settings.autoListen && !embedded && (view.k === 'idle' || view.k === 'listening') && (
+          <div className="flex w-full items-center gap-3 rounded-2xl bg-listen px-4 py-2 text-on-bright" role="status">
+            <span aria-hidden className="text-[26px]">👂</span>
+            <span className="min-w-0 flex-1 text-[22px] font-bold leading-tight"><Bilingual k="autoListenOn" lang={uiLang} /></span>
+            <button
+              type="button"
+              onClick={() => {
+                rec.cancel();
+                updateSettings({ autoListen: false });
+              }}
+              className="min-h-14 shrink-0 rounded-xl border-2 border-on-bright/40 px-3 text-[20px] font-bold"
+            >
+              <Bilingual k="turnOff" lang={uiLang} />
+            </button>
+          </div>
         )}
 
         {view.k === 'idle' && !embedded && rec.state !== 'recording' && (
