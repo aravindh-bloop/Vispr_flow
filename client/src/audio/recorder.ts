@@ -128,6 +128,8 @@ export class Recorder {
   async start(opts: StartOptions = {}): Promise<void> {
     if (this._state !== 'idle') return;
     try {
+      // Browsers only expose the microphone on https:// or localhost.
+      if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('Microphone needs a secure (https) page'), { name: 'InsecureContextError' });
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });

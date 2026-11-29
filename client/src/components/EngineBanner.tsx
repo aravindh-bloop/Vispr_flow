@@ -4,7 +4,7 @@ import { useApp } from '../state';
 function describe(h: Health): { text: string; tone: 'local' | 'cloud' } {
   const { stt, decoder, tts } = h.engines;
   const cloud = [stt === 'wispr' && 'Wispr Flow', decoder === 'hybrid' && 'AI decoder + phonetic check', tts === 'sarvam' && 'Sarvam voice'].filter(Boolean) as string[];
-  const model = h.localStt === 'unavailable' ? ' Speech model unavailable — use the tiles.' : '';
+  const model = h.localStt === 'unavailable' && stt === 'local' ? ' Local speech model unavailable; use Tiles or add WISPR_API_KEY.' : '';
   if (cloud.length === 0) return { text: `Running local engine (private, offline). Add a key for higher accuracy.${model}`, tone: 'local' };
   return { text: `${cloud.join(' + ')} active`, tone: 'cloud' };
 }

@@ -17,6 +17,7 @@ import { CandidateCard, phraseText } from '../components/CandidateCard';
 import { EngineBanner } from '../components/EngineBanner';
 import { LangToggle } from '../components/LangToggle';
 import { ListeningRing } from '../components/ListeningRing';
+import { MicHelp } from '../components/MicHelp';
 import { TilesGrid } from '../components/TilesGrid';
 import { Toast } from '../components/Toast';
 import { fatigue } from '../fatigue';
@@ -34,7 +35,7 @@ type View =
   | { k: 'thinking'; heard?: string }
   | { k: 'spoken'; res: UnderstandResponse; cand: Candidate }
   | { k: 'pick'; res: UnderstandResponse; cards: Candidate[]; afterReject: boolean }
-  | { k: 'retry'; res: UnderstandResponse | null }
+  | { k: 'retry'; res: UnderstandResponse | null; serverDown?: boolean }
   | { k: 'done'; said: Said };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -101,7 +102,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
   );
 
   const toRetry = useCallback(
-    (res: UnderstandResponse | null) => {
+    (res: UnderstandResponse | null, serverDown = false) => {
       failures.current += 1;
       if (fatigue.fail()) {
         // 3 failures in 120 s: rest with the tiles (spoken softly there); no auto-listening for 2 minutes.
@@ -110,8 +111,8 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         return;
       }
       // Heard words that aren't a known phrase ≠ didn't hear anything.
-      void speak(say(res?.heardText.trim() ? 'notKnownYet' : 'sayAgain', uiLang), uiLang);
-      setView({ k: 'retry', res });
+      void speak(say(serverDown ? 'serverDown' : res?.heardText.trim() ? 'notKnownYet' : 'sayAgain', uiLang), uiLang);
+      setView({ k: 'retry', res, serverDown });
     },
     [uiLang, go, yesRec],
   );
@@ -160,8 +161,10 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId });
         setView({ k: 'thinking', heard: stt.text });
         handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang }));
-      } catch {
-        toRetry(null); // STT/server failure → tiles still work
+      } catch (err) {
+        // Network failure (offline, server down, timeout) vs a server-side error: both leave the tiles working.
+        const network = !navigator.onLine || (err instanceof Error && /fetch|network|abort|timeout/i.test(`${err.name} ${err.message}`));
+        toRetry(null, network);
       }
     });
   }, [rec, profile, sessionId, handle, toRetry, uiLang, replyLang]);
@@ -323,7 +326,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
                 </div>
               )}
               {view.k === 'idle' && view.note && <p>{view.note}</p>}
-              {rec.error && <p className="text-danger">Microphone: {rec.error.message}</p>}
+              {rec.error && <MicHelp error={rec.error} lang={uiLang} onRetry={onMic} onTiles={() => go('tiles')} />}
             </div>
             {view.k === 'done' && (
               <div className="w-full rounded-3xl bg-panel p-6 text-center">
@@ -373,7 +376,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
         {view.k === 'retry' && (
           <div className="flex w-full flex-col gap-4">
             <p className="text-center text-[30px] font-bold">
-              <Bilingual k={view.res?.heardText.trim() ? 'notKnownYet' : 'sayAgain'} lang={uiLang} />
+              <Bilingual k={view.serverDown ? 'serverDown' : view.res?.heardText.trim() ? 'notKnownYet' : 'sayAgain'} lang={uiLang} />
             </p>
             {view.res?.heardText.trim() && <p className="text-center text-[26px] italic opacity-70">Heard: “{view.res.heardText}”</p>}
             <BigButton className="min-h-28 text-[36px]" onClick={onMic}>

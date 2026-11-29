@@ -11,6 +11,7 @@ import { BigButton } from '../components/BigButton';
 import { phraseText } from '../components/CandidateCard';
 import { EngineBanner } from '../components/EngineBanner';
 import { LangToggle } from '../components/LangToggle';
+import { MicHelp } from '../components/MicHelp';
 import { buzz } from '../haptics';
 import { LANG_NAMES } from '../i18n';
 import { useApp } from '../state';
@@ -160,6 +161,7 @@ export default function Setup() {
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-5 py-6">
         <h1 className="text-[36px] font-extrabold">Set up a speaker</h1>
         {error && <p className="rounded-2xl bg-danger px-4 py-3 text-ink">{error}</p>}
+        {rec.error && <MicHelp error={rec.error} lang="en" onRetry={() => void rec.start()} onTiles={() => setStep({ k: 'intro', typing: true })} altLabel="⌨️ Type instead" />}
 
         {step.k === 'intro' && (
           <>

@@ -14,6 +14,7 @@ import { Bilingual } from '../components/Bilingual';
 import { BigButton } from '../components/BigButton';
 import { EngineBanner } from '../components/EngineBanner';
 import { LangToggle } from '../components/LangToggle';
+import { MicHelp } from '../components/MicHelp';
 import { Toast } from '../components/Toast';
 import { buzz } from '../haptics';
 import { LANG_NAMES, t } from '../i18n';
@@ -167,6 +168,7 @@ export default function Conversation() {
             )}
           </div>
         )}
+        {rec.error && <MicHelp error={rec.error} lang={uiLang} onRetry={onReply} onTiles={() => go('tiles')} />}
         {turns.map((t) => (
           <div
             key={t.key}

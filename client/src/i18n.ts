@@ -46,6 +46,11 @@ const labels = {
   callMode: { en: 'Call mode', ta: 'அழைப்பு', hi: 'कॉल मोड' },
   callNote: { en: 'Put your call on speaker. Vispr Flow speaks for you and shows what they say.', ta: 'அழைப்பை ஸ்பீக்கரில் வையுங்கள். Vispr Flow உங்களுக்காகப் பேசி, அவர்கள் சொல்வதைக் காட்டும்.', hi: 'कॉल स्पीकर पर रखें। Vispr Flow आपके लिए बोलेगा और उनकी बात दिखाएगा।' },
   shareTranscript: { en: 'Share transcript', ta: 'உரையைப் பகிர்', hi: 'बातचीत साझा करें' },
+  serverDown: { en: "Couldn't reach the server. Tiles still work.", ta: 'சர்வரை அணுக முடியவில்லை. படங்கள் இன்னும் வேலை செய்யும்.', hi: 'सर्वर से जुड़ नहीं पाए। टाइल्स अब भी काम करती हैं।' },
+  micBlocked: { en: 'The microphone is blocked.', ta: 'மைக்ரோஃபோன் தடுக்கப்பட்டுள்ளது.', hi: 'माइक्रोफ़ोन बंद है।' },
+  micMissing: { en: 'No microphone was found.', ta: 'மைக்ரோஃபோன் கிடைக்கவில்லை.', hi: 'कोई माइक्रोफ़ोन नहीं मिला।' },
+  micInsecure: { en: 'The microphone only works on a secure (https) page.', ta: 'மைக்ரோஃபோன் பாதுகாப்பான (https) பக்கத்தில் மட்டுமே வேலை செய்யும்.', hi: 'माइक्रोफ़ोन सिर्फ़ सुरक्षित (https) पेज पर चलता है।' },
+  tryAgain: { en: 'Try again', ta: 'மீண்டும் முயலுங்கள்', hi: 'फिर कोशिश करें' },
 } satisfies Record<string, Record<Lang, string>>;
 
 export type LabelKey = keyof typeof labels;
