@@ -147,3 +147,17 @@ describe('✓ saves the repaired sentence as the speaker’s phrase', () => {
     expect(again.candidates[0].phraseId).toBe(saved.id);
   });
 });
+
+import { validatePolish } from '../src/repair';
+
+describe('caregiver summary polish never adds content', () => {
+  const t = 'Murugan reported head pain, 8 out of 10, getting worse, at 8:42 pm. Murugan says it is an emergency.';
+  it('accepts reworded text with the same facts', () => {
+    expect(validatePolish(t, 'Murugan has head pain, 8 out of 10, and it is getting worse (at 8:42 pm). Murugan says it is an emergency.', 'en').ok).toBe(true);
+  });
+  it('rejects an added symptom, number or advice', () => {
+    expect(validatePolish(t, 'Murugan reported head pain and vomiting, 8 out of 10, getting worse, at 8:42 pm. It is an emergency.', 'en')).toMatchObject({ ok: false });
+    expect(validatePolish(t, 'Murugan reported head pain, 9 out of 10, getting worse, at 8:42 pm. Murugan says it is an emergency.', 'en')).toMatchObject({ ok: false });
+    expect(validatePolish(t, 'Murugan reported head pain, 8 out of 10, getting worse, at 8:42 pm. Please take him to hospital immediately.', 'en')).toMatchObject({ ok: false });
+  });
+});

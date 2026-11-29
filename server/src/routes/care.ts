@@ -3,6 +3,8 @@ import { adherence, dailySummary, PAIN_AREAS, recentPain, routineKey, routineTod
 import { db } from '../db.js';
 import { log } from '../log.js';
 import { repo } from '../services.js';
+import { engines } from '../config.js';
+import { polishSummary } from '../repair-llm.js';
 
 export const careRouter = Router();
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -76,4 +78,16 @@ careRouter.get('/care/summary', (req, res) => {
     routine: routineToday(profile.routine, rows, date), pain: recentPain(rows, 50),
   });
   res.json({ ok: true, text });
+});
+
+/**
+ * POST /api/triage/polish { text, lang } — with an LLM key, smoother wording of the caregiver summary; the
+ * polished text is used only if it adds nothing (validatePolish). Keyless (or refused): the template text.
+ */
+careRouter.post('/triage/polish', async (req, res) => {
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 1200) : '';
+  const lang = req.body?.lang === 'ta' || req.body?.lang === 'hi' ? req.body.lang : 'en';
+  if (!text) return res.status(400).json({ ok: false, error: 'missing_text' });
+  const polished = engines.decoder === 'hybrid' ? await polishSummary(text, lang).catch(() => null) : null;
+  res.json({ ok: true, text: polished ?? text, polished: Boolean(polished) });
 });

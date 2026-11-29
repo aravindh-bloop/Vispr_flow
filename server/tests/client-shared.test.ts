@@ -9,6 +9,11 @@ describe('offline alert text matches the server', () => {
   it.each(['98765 43210', '+44 20 7946 0958', '0091-98765-43210', '', 'abc'])('toE164(%s)', (n) => {
     expect(client.toE164(n, '91')).toBe(server.toE164(n, '91'));
   });
+  it('a triage summary replaces the one-line message, identically', () => {
+    const a = { speakerName: 'Murugan', phraseText: 'x', time: '20:42', location: loc, summary: 'Murugan reported head pain, 8 out of 10, at 8:42 pm. Murugan says it is an emergency.' };
+    expect(client.alertMessage(a)).toBe(server.alertMessage(a));
+    expect(server.alertMessage(a)).toBe(`🚨 Vispr Flow alert: ${a.summary} Location: ${server.mapsLink(loc)}`);
+  });
   it('message, maps and WhatsApp links are identical', () => {
     const a = { speakerName: 'Murugan', phraseText: 'மூச்சு விட முடியல', meaningEn: "I can't breathe", location: loc, time: '13:05' };
     expect(client.alertMessage(a)).toBe(server.alertMessage(a));

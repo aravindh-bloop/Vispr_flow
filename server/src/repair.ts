@@ -280,6 +280,7 @@ export function validateRepair(heard: string, repaired: string, lang: RepairLang
   const heardWords = tokens(heard);
   const allowed = medical ? MEDICAL_GRAMMAR[lang] : FUNCTION_WORDS[lang];
   for (const w of out) {
+    if (/^\d+$/.test(w)) continue; // numbers: checked above (no new digits)
     if (has(allowed, w)) continue;
     const time = adverbOf(w, lang);
     if (time) {
@@ -337,4 +338,26 @@ export function acceptLlmRepair(heard: string, heardLang: RepairLang, listenerLa
   }
   const sentence = listenerLang === heardLang ? r.heardLanguage.trim() : r.listenerLanguage.trim();
   return { ok: true, sentence: cap(sentence), english: cap(r.english.trim()) };
+}
+
+// ---------------------------------------------------------------- triage summary polish (LLM, optional)
+
+/**
+ * Accept an LLM-polished caregiver summary only if it adds nothing: every word must come from the template
+ * paragraph (same word or inflection) or be a grammar word; no new numbers; at most a few words longer.
+ */
+export function validatePolish(original: string, polished: string, lang: RepairLang): RepairCheck {
+  const out = tokens(polished);
+  const src = tokens(original);
+  if (!out.length) return { ok: false, reason: 'empty' };
+  if (out.length > src.length + 6) return { ok: false, reason: 'longer than the original' };
+  const inDigits = new Set(original.match(/\d+/g) ?? []);
+  const d = (polished.match(/\d+/g) ?? []).find((x) => !inDigits.has(x));
+  if (d) return { ok: false, reason: `added number ${d}` };
+  for (const w of out) {
+    if (/^\d+$/.test(w)) continue; // numbers: checked above (no new digits)
+    if (has(MEDICAL_GRAMMAR[lang], w) || has(FUNCTION_WORDS[lang], w)) continue;
+    if (!src.some((x) => sameWord(x, w))) return { ok: false, reason: `added "${w}"` };
+  }
+  return { ok: true };
 }

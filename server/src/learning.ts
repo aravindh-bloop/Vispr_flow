@@ -105,7 +105,9 @@ export type FeedbackResult = { ok: true; learned: boolean; phraseId: number | nu
 export function applyFeedback({ repo, arms }: LearningDeps, input: FeedbackInput): FeedbackResult {
   const u = repo.getUtterance(input.utteranceId);
   if (!u) throw new FeedbackError(`utterance ${input.utteranceId} not found`, 404);
-  const events = repo.getBanditEvents(u.id);
+  // Cards shown then; skip any phrase deleted since (its learning arms are gone with it).
+  const live = new Set(repo.listPhrases(u.profileId).map((p) => p.id));
+  const events = repo.getBanditEvents(u.id).filter((e) => live.has(e.phraseId));
   const top = events.find((e) => e.rankShown === 1);
   // Key for phrases that weren't on screen: same time/question context, low similarity.
   const offScreenKey = withSimBucket(top?.contextKey ?? `${contextPrefix({ localMinutes: 0, routine: [] })}|low`, 'low');

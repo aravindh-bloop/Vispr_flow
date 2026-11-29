@@ -5,6 +5,7 @@ import { log } from '../log.js';
 import type { ParsedWav } from '../audio/wav.js';
 import { collapseRepeats, trimSilence } from './postprocess.js';
 import { SttError, type SttContext, type SttResult } from './types.js';
+import { detection, restrictProbs, type SpokenLang } from './language.js';
 
 export type ModelStatus = 'ready' | 'loading' | 'unavailable';
 
@@ -16,11 +17,55 @@ const WHISPER_LANG: Record<string, string> = {
   mr: 'marathi', bn: 'bengali', gu: 'gujarati', pa: 'punjabi', ur: 'urdu',
 };
 
-/** Minimal shape of the transformers.js ASR pipeline we use. */
-type AsrPipeline = (
+/** Minimal shape of the transformers.js ASR pipeline we use (plus its model/processor/tokenizer for detection). */
+type AsrPipeline = ((
   audio: Float32Array,
   opts: Record<string, unknown>,
-) => Promise<{ text: string } | { text: string }[]>;
+) => Promise<{ text: string } | { text: string }[]>) & {
+  processor: (audio: Float32Array) => Promise<{ input_features: unknown }>;
+  tokenizer: { batch_decode: (ids: unknown, o: { skip_special_tokens: boolean }) => string[] };
+  model: {
+    generation_config: { decoder_start_token_id: number; lang_to_id: Record<string, number> };
+    _prepare_encoder_decoder_kwargs_for_generation: (a: Record<string, unknown>) => Promise<{ encoder_outputs: unknown }>;
+    generate: (a: Record<string, unknown>) => Promise<unknown>;
+    (a: Record<string, unknown>): Promise<{ logits: { data: Float32Array; dims: number[] } }>;
+  };
+};
+
+const DETECT_LANGS: SpokenLang[] = ['ta', 'hi', 'en'];
+/** Whisper sees 30 s windows; longer audio is detected on the first window, then transcribed by the pipeline. */
+const WINDOW_S = 28;
+
+/**
+ * transformers.js 3.x has no Whisper language detection (it defaults to English). We do what Whisper does: run the
+ * encoder once, take the decoder's language-token logits after <|startoftranscript|>, keep ta/hi/en, and reuse the
+ * same encoder output for transcription in the detected language (~0.15 s extra).
+ */
+async function detectAndTranscribe(asr: AsrPipeline, audio: Float32Array, seconds: number) {
+  const { Tensor } = await import('@huggingface/transformers');
+  const model = asr.model;
+  const gc = model.generation_config;
+  const { input_features } = await asr.processor(audio);
+  const { encoder_outputs } = await model._prepare_encoder_decoder_kwargs_for_generation({
+    inputs_tensor: input_features, model_inputs: { input_features }, model_input_name: 'input_features', generation_config: gc,
+  });
+  const sot = new Tensor('int64', BigInt64Array.from([BigInt(gc.decoder_start_token_id)]), [1, 1]);
+  const { logits } = await model({ input_features, encoder_outputs, decoder_input_ids: sot });
+  const vocab = logits.dims[logits.dims.length - 1];
+  const row = logits.data.subarray(logits.data.length - vocab);
+  const scores = Object.fromEntries(DETECT_LANGS.map((l) => [l, row[gc.lang_to_id[`<|${l}|>`]]])) as Record<SpokenLang, number>;
+  const probs = restrictProbs(scores, DETECT_LANGS);
+  const lang = DETECT_LANGS.reduce((a, b) => (probs[b] > probs[a] ? b : a));
+  let text: string;
+  if (seconds <= WINDOW_S) {
+    const ids = await model.generate({ inputs: input_features, encoder_outputs, language: WHISPER_LANG[lang], task: 'transcribe', max_new_tokens: maxTokens(seconds) });
+    text = asr.tokenizer.batch_decode(ids, { skip_special_tokens: true })[0] ?? '';
+  } else {
+    const out = await asr(audio, { language: WHISPER_LANG[lang], task: 'transcribe', chunk_length_s: 30, stride_length_s: 5, max_new_tokens: maxTokens(seconds) });
+    text = Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text;
+  }
+  return { text, probs };
+}
 
 let loading: Promise<AsrPipeline> | null = null;
 let loaded = false;
@@ -100,6 +145,23 @@ export async function transcribeLocal(wav: ParsedWav, ctx: SttContext): Promise<
   const primary = ctx.languages[0] ?? 'en';
   const audio = trimSilence(wav.samples, wav.sampleRate);
   if (audio.length < wav.sampleRate * 0.15) return { text: '', engine: 'local-whisper', ms: Date.now() - started };
+  const seconds = audio.length / wav.sampleRate;
+  if (ctx.detect) {
+    const runDetect = async () => detectAndTranscribe(await load(), audio, seconds);
+    const job = queue.then(runDetect, runDetect);
+    queue = job.catch(() => undefined);
+    try {
+      const { text: raw, probs } = await withTimeout(job, TIMEOUT_MS);
+      const text = collapseRepeats(clean(raw));
+      const detected = detection(probs, text);
+      log.info('language_detected', { lang: detected.lang, prob: detected.prob, mixed: detected.mixed });
+      return { text, engine: 'local-whisper', ms: Date.now() - started, detected };
+    } catch (err) {
+      if (err instanceof SttError) throw err;
+      // Library internals changed? Fall back to the fixed-language path below.
+      log.warn('language_detect_failed', { message: err instanceof Error ? err.message : String(err) });
+    }
+  }
   const run = async () => {
     const asr = await load();
     const out = await asr(audio, {

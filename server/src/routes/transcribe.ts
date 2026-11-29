@@ -10,7 +10,11 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 
 
 export const transcribeRouter = Router();
 
-/** POST /api/transcribe — multipart `audio` (16 kHz mono WAV), optional `profileId`, `sessionId`, `lang`. */
+/**
+ * POST /api/transcribe — multipart `audio` (16 kHz mono WAV), optional `profileId`, `sessionId`, `lang`.
+ * lang=auto: detect the spoken language (ta/hi/en) per utterance; the reply includes `detected` {lang, prob, mixed}.
+ * With Wispr Flow the speaker's languages (e.g. ta,en) are sent and Flow handles code-mixing itself.
+ */
 transcribeRouter.post('/transcribe', upload.single('audio'), async (req, res, next) => {
   if (!req.file) return res.status(400).json({ ok: false, error: 'missing_audio' });
   const profileId = Number(req.body.profileId) || undefined;
@@ -18,9 +22,10 @@ transcribeRouter.post('/transcribe', upload.single('audio'), async (req, res, ne
   const lang = typeof req.body.lang === 'string' && req.body.lang ? req.body.lang.split(',') : undefined;
 
   try {
-    const ctx = buildSttContext(profileId, sessionId, lang);
+    const auto = lang?.[0] === 'auto';
+    const ctx = { ...buildSttContext(profileId, sessionId, auto ? undefined : lang), detect: auto };
     const r = await transcribe(new Uint8Array(req.file.buffer), ctx);
-    res.json({ ok: true, text: r.text, engine: r.engine, ms: r.ms, fellBack: r.fellBack });
+    res.json({ ok: true, text: r.text, engine: r.engine, ms: r.ms, fellBack: r.fellBack, detected: r.detected ?? null });
   } catch (err) {
     if (err instanceof WavError) return res.status(400).json({ ok: false, error: 'bad_audio', detail: err.message });
     if (err instanceof SttError) {

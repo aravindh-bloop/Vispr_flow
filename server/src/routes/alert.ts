@@ -35,7 +35,7 @@ function clientTimestamp(v: unknown): string | null {
 export const alertRouter = Router();
 
 /**
- * POST /api/alert { profileId, phraseText, meaningEn?, location?, cancelled?, at? }
+ * POST /api/alert { profileId, phraseText, meaningEn?, summary? (triage paragraph), location?, cancelled?, at? }
  * cancelled=true logs a false alarm (cancelled during the countdown). Otherwise delivers:
  * SMS via Twilio when configured with a caregiver phone, else "simulated" + WhatsApp link.
  */
@@ -49,7 +49,8 @@ alertRouter.post('/alert', async (req, res) => {
   const location = parseLocation(b.location);
   const minutes = localMinutes(b.localTime);
   const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  const message = alertMessage({ speakerName: p.name, phraseText, meaningEn: typeof b.meaningEn === 'string' ? b.meaningEn : null, location, time });
+  const summary = typeof b.summary === 'string' && b.summary.trim() ? b.summary.trim().slice(0, 1200) : null;
+  const message = alertMessage({ speakerName: p.name, phraseText, meaningEn: typeof b.meaningEn === 'string' ? b.meaningEn : null, location, time, summary });
   const phone = toE164(p.caregiver_phone);
   const whatsappUrl = whatsappLink(phone, message);
   const caregiverName = caregiverOf(p);
