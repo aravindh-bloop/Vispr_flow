@@ -9,7 +9,9 @@ import { transcribeRouter } from './routes/transcribe.js';
 import { understandRouter } from './routes/understand.js';
 import { profileRouter } from './routes/profile.js';
 import { ttsRouter } from './routes/tts.js';
+import { alertRouter } from './routes/alert.js';
 import { localModelStatus, warmUp } from './stt/local-whisper.js';
+import { twilioConfigured } from './emergency.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = process.env.CLIENT_DIST ?? path.resolve(here, '../../client/dist');
@@ -27,6 +29,8 @@ app.get('/api/health', (_req, res) => {
       decoder: engines.decoder === 'hybrid' ? `${config.llmProvider}:${llmModel()} + phonetic` : 'phonetic',
       tts: engines.tts === 'sarvam' ? `sarvam:${config.sarvamTtsModel}` : 'browser',
     },
+    alerts: twilioConfigured() ? 'sms' : 'whatsapp-link',
+    defaultCountryCode: config.defaultCountryCode,
     localStt: localModelStatus(),
     db: db.open ? 'ready' : 'closed',
   });
@@ -36,14 +40,24 @@ app.use('/api', transcribeRouter);
 app.use('/api', understandRouter);
 app.use('/api', profileRouter);
 app.use('/api', ttsRouter);
+app.use('/api', alertRouter);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ ok: false, error: 'not_found' });
 });
 
 if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
-  app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
+  app.use(
+    express.static(clientDist, {
+      index: false,
+      maxAge: '1h',
+      // The service worker must always be revalidated so app updates reach phones.
+      setHeaders: (res, file) => {
+        if (file.endsWith('sw.js') || file.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+      },
+    }),
+  );
+  app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
 } else {
   log.warn('client_dist_missing', { clientDist });
   app.get('/', (_req, res) =>

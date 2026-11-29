@@ -116,6 +116,24 @@ function resolveDataDir(): string {
   return ':memory:';
 }
 
+/** Additive migrations for databases created by earlier versions (CREATE IF NOT EXISTS doesn't add columns). */
+const COLUMN_MIGRATIONS: { table: string; column: string; ddl: string }[] = [
+  { table: 'alerts', column: 'lat', ddl: 'ALTER TABLE alerts ADD COLUMN lat REAL' },
+  { table: 'alerts', column: 'lng', ddl: 'ALTER TABLE alerts ADD COLUMN lng REAL' },
+  { table: 'alerts', column: 'accuracy_m', ddl: 'ALTER TABLE alerts ADD COLUMN accuracy_m REAL' },
+  { table: 'alerts', column: 'message', ddl: 'ALTER TABLE alerts ADD COLUMN message TEXT' },
+  { table: 'alerts', column: 'channel', ddl: 'ALTER TABLE alerts ADD COLUMN channel TEXT' },
+  { table: 'alerts', column: 'error', ddl: 'ALTER TABLE alerts ADD COLUMN error TEXT' },
+  { table: 'alerts', column: 'resolved_at', ddl: 'ALTER TABLE alerts ADD COLUMN resolved_at TEXT' },
+];
+
+function migrate(db: Database.Database): void {
+  for (const m of COLUMN_MIGRATIONS) {
+    const cols = db.prepare(`PRAGMA table_info(${m.table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === m.column)) db.exec(m.ddl);
+  }
+}
+
 function open(): Database.Database {
   const dir = resolveDataDir();
   const file = dir === ':memory:' ? ':memory:' : path.join(dir, 'vispr.db');
@@ -123,6 +141,7 @@ function open(): Database.Database {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
+  migrate(db);
   log.info('db_ready', { file });
   return db;
 }

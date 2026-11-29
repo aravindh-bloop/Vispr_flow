@@ -71,6 +71,20 @@ export const config = {
   /** Slightly slow, like the browser voice (rate 0.9). API range 0.5–2.0. */
   sarvamPace: num('SARVAM_PACE', 0.9, 0.5, 2.0),
   sarvamTimeoutMs: num('SARVAM_TIMEOUT_MS', 8000, 1000, 60_000),
+  // Emergency SMS via Twilio (optional): https://www.twilio.com/docs/messaging/api/message-resource
+  // Basic auth with Account SID + Auth Token, or an API key + secret (then the SID is still the account in the path).
+  twilioAccountSid: str('TWILIO_ACCOUNT_SID'),
+  twilioAuthToken: str('TWILIO_AUTH_TOKEN'),
+  twilioApiKey: str('TWILIO_API_KEY'),
+  twilioApiSecret: str('TWILIO_API_SECRET'),
+  /** Sender: a Twilio number in E.164, or a Messaging Service SID. */
+  twilioFrom: str('TWILIO_FROM'),
+  twilioMessagingServiceSid: str('TWILIO_MESSAGING_SERVICE_SID'),
+  twilioApiUrl: str('TWILIO_API_URL') ?? 'https://api.twilio.com/2010-04-01',
+  twilioTimeoutMs: num('TWILIO_TIMEOUT_MS', 10_000, 1000, 60_000),
+  /** Used to turn local caregiver numbers (e.g. 98765 43210) into E.164 / WhatsApp format. */
+  defaultCountryCode: (str('DEFAULT_COUNTRY_CODE') ?? '91').replace(/\D/g, '') || '91',
+
   /** Used for time-of-day context when the client doesn't send its local time. */
   timezone: validTimezone(str('APP_TIMEZONE')) ?? 'Asia/Kolkata',
 } as const;
