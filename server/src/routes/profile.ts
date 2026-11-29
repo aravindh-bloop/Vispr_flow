@@ -137,15 +137,60 @@ profileRouter.post('/phrases', (req, res) => {
   const profile = profileId ? repo.getProfile(profileId) : undefined;
   const meaningEn = typeof req.body?.meaningEn === 'string' ? req.body.meaningEn.trim() : '';
   if (!profile || !meaningEn) return res.status(400).json({ ok: false, error: 'bad_phrase', detail: 'need profileId and meaningEn' });
-  const textNative = typeof req.body.textNative === 'string' && req.body.textNative.trim() ? req.body.textNative.trim() : null;
+  const textNative = typeof req.body.textNative === 'string' && req.body.textNative.trim() ? req.body.textNative.trim().slice(0, 200) : null;
   const lang = /[஀-௿]/.test(textNative ?? '') ? 'ta' : /[ऀ-ॿ]/.test(textNative ?? '') ? 'hi' : 'en';
   const id = repo.createPhrase({
     profileId, meaningEn, textNative, lang,
     category: typeof req.body.category === 'string' ? req.body.category : 'custom',
-    icon: typeof req.body.icon === 'string' ? req.body.icon : '💬',
+    icon: typeof req.body.icon === 'string' && req.body.icon.trim() && req.body.icon.length <= ICON_MAX ? req.body.icon.trim() : '💬',
     isEmergency: false,
   });
   res.json({ ok: true, id });
+});
+
+const ICON_MAX = 8; // one emoji (may be several code units)
+
+/** PATCH /api/phrases/:id { meaningEn?, textNative?, icon? } — caregiver edits a phrase. */
+profileRouter.patch('/phrases/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT id, lang FROM phrases WHERE id = ?').get(id) as { id: number; lang: string } | undefined;
+  if (!row) return res.status(404).json({ ok: false, error: 'unknown_phrase' });
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const meaningEn = typeof b.meaningEn === 'string' ? b.meaningEn.trim().slice(0, 200) : undefined;
+  if (meaningEn === '') return res.status(400).json({ ok: false, error: 'bad_phrase', detail: 'meaningEn cannot be empty' });
+  const native = typeof b.textNative === 'string' ? b.textNative.trim().slice(0, 200) : undefined;
+  const lang = native === undefined ? undefined : /[\u0B80-\u0BFF]/.test(native) ? 'ta' : /[\u0900-\u097F]/.test(native) ? 'hi' : 'en';
+  const icon = typeof b.icon === 'string' && b.icon.trim() && b.icon.length <= ICON_MAX ? b.icon.trim() : undefined;
+  db.prepare(
+    `UPDATE phrases SET meaning_en = COALESCE(?, meaning_en), text_native = CASE WHEN ? THEN ? ELSE text_native END,
+     lang = COALESCE(?, lang), icon = COALESCE(?, icon) WHERE id = ?`,
+  ).run(meaningEn ?? null, native !== undefined ? 1 : 0, native || null, lang ?? null, icon ?? null, id);
+  log.info('phrase_updated', { id });
+  res.json({ ok: true, id });
+});
+
+/** DELETE /api/phrases/:id — removes the phrase with its learned forms and bandit evidence (FK cascade). */
+profileRouter.delete('/phrases/:id', (req, res) => {
+  const r = db.prepare('DELETE FROM phrases WHERE id = ?').run(Number(req.params.id));
+  if (!r.changes) return res.status(404).json({ ok: false, error: 'unknown_phrase' });
+  log.info('phrase_deleted', { id: Number(req.params.id) });
+  res.json({ ok: true });
+});
+
+/**
+ * DELETE /api/profile/:id — deletes a speaker and everything learned about them: phrases, variants, bandit arms,
+ * utterances (+ bandit events), conversation turns and alerts. Health data: nothing is kept.
+ */
+profileRouter.delete('/profile/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const r = db.transaction(() => {
+    db.prepare('DELETE FROM bandit_arms WHERE profile_id = ?').run(id);
+    db.prepare('DELETE FROM bandit_events WHERE profile_id = ?').run(id);
+    return db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
+  })();
+  if (!r.changes) return res.status(404).json({ ok: false, error: 'no_profile' });
+  log.info('profile_deleted', { id });
+  res.json({ ok: true });
 });
 
 /**
