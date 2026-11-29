@@ -78,9 +78,12 @@ export class MemoryRepo implements Repo {
   recentUtterances(profileId: number, limit: number) {
     return [...this.utterances.values()].filter((u) => u.profileId === profileId).reverse().slice(0, limit);
   }
-  setUtteranceOutcome(id: number, outcome: Outcome) {
+  setUtteranceOutcome(id: number, outcome: Outcome, pickedRank: number | null = null) {
     const u = this.utterances.get(id);
-    if (u) u.outcome = outcome;
+    if (u) {
+      u.outcome = outcome;
+      u.pickedRank = pickedRank;
+    }
   }
   addBanditEvents(events: BanditEvent[]) {
     this.events.push(...events.map((e) => ({ ...e })));

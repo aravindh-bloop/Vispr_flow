@@ -47,6 +47,7 @@ export type UtteranceRecord = {
   topPhraseId: number | null;
   confidence: number;
   outcome: Outcome | null;
+  pickedRank?: number | null;
 };
 
 export type BanditEvent = {
@@ -82,7 +83,8 @@ export interface Repo {
   getUtterance(id: number): UtteranceRecord | undefined;
   /** Most recent first. */
   recentUtterances(profileId: number, limit: number): UtteranceRecord[];
-  setUtteranceOutcome(id: number, outcome: Outcome): void;
+  /** pickedRank: 1-based card the speaker chose (1 for a confirmed first guess), null otherwise. */
+  setUtteranceOutcome(id: number, outcome: Outcome, pickedRank?: number | null): void;
   addBanditEvents(events: BanditEvent[]): void;
   getBanditEvents(utteranceId: number): BanditEvent[];
   setBanditReward(utteranceId: number, phraseId: number, reward: number): void;

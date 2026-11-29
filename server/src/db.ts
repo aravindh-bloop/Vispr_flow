@@ -125,6 +125,8 @@ const COLUMN_MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: 'alerts', column: 'channel', ddl: 'ALTER TABLE alerts ADD COLUMN channel TEXT' },
   { table: 'alerts', column: 'error', ddl: 'ALTER TABLE alerts ADD COLUMN error TEXT' },
   { table: 'alerts', column: 'resolved_at', ddl: 'ALTER TABLE alerts ADD COLUMN resolved_at TEXT' },
+  // Which card the speaker picked (1 = first guess). Drives the clarity score.
+  { table: 'utterances', column: 'picked_rank', ddl: 'ALTER TABLE utterances ADD COLUMN picked_rank INTEGER' },
 ];
 
 function migrate(db: Database.Database): void {

@@ -61,7 +61,7 @@ understandRouter.post('/understand', upload.single('audio'), async (req, res, ne
 
 /** POST /api/feedback { utteranceId, phraseId | null, outcome, correctedText? } */
 understandRouter.post('/feedback', (req, res, next) => {
-  const { utteranceId, phraseId, outcome, correctedText, freeText } = (req.body ?? {}) as Record<string, unknown>;
+  const { utteranceId, phraseId, outcome, correctedText, freeText, rank } = (req.body ?? {}) as Record<string, unknown>;
   const ft = freeText as { en?: unknown; native?: unknown } | undefined;
   if (!Number.isInteger(utteranceId) || !OUTCOMES.includes(outcome as Outcome)) {
     return res.status(400).json({ ok: false, error: 'bad_request', detail: `need integer utteranceId and outcome in ${OUTCOMES.join('|')}` });
@@ -75,6 +75,7 @@ understandRouter.post('/feedback', (req, res, next) => {
         outcome: outcome as Outcome,
         correctedText: typeof correctedText === 'string' ? correctedText : undefined,
         freeText: ft && typeof ft.en === 'string' ? { en: ft.en, native: typeof ft.native === 'string' ? ft.native : undefined } : undefined,
+        rank: Number.isInteger(rank) ? (rank as number) : undefined,
       },
     );
     log.info('feedback', { utteranceId, outcome, phraseId: r.phraseId, reward: r.reward, learned: r.learned });

@@ -126,8 +126,8 @@ export class SqliteRepo implements Repo {
       topPhraseId: r.top_phrase_id, confidence: r.confidence, outcome: r.outcome,
     }));
   }
-  setUtteranceOutcome(id: number, outcome: Outcome): void {
-    this.db.prepare('UPDATE utterances SET outcome = ? WHERE id = ?').run(outcome, id);
+  setUtteranceOutcome(id: number, outcome: Outcome, pickedRank: number | null = null): void {
+    this.db.prepare('UPDATE utterances SET outcome = ?, picked_rank = ? WHERE id = ?').run(outcome, pickedRank, id);
   }
   addBanditEvents(events: BanditEvent[]): void {
     const stmt = this.db.prepare(

@@ -97,6 +97,8 @@ export type FeedbackInput = {
   correctedText?: string;
   /** Confirming/picking an AI free-text candidate: saved as a new custom phrase so the keyless decoder finds it next time. */
   freeText?: { en: string; native?: string };
+  /** 1-based card position the speaker chose, as shown on screen (used when the server has no event for it, e.g. free text). */
+  rank?: number;
 };
 export type FeedbackResult = { ok: true; learned: boolean; phraseId: number | null; reward: number | null };
 
@@ -110,7 +112,11 @@ export function applyFeedback({ repo, arms }: LearningDeps, input: FeedbackInput
   const phrases = repo.listPhrases(u.profileId);
   const byId = (id: number | null | undefined) => (id == null ? undefined : phrases.find((p) => p.id === id));
 
-  repo.setUtteranceOutcome(u.id, input.outcome);
+  const shownRank = (phraseId: number | null | undefined) => events.find((e) => e.phraseId === phraseId)?.rankShown ?? null;
+  const clientRank = Number.isInteger(input.rank) && input.rank! > 0 ? input.rank! : null;
+  const pickedRank =
+    input.outcome === 'confirmed' ? 1 : input.outcome === 'picked' ? shownRank(input.phraseId) ?? clientRank : null;
+  repo.setUtteranceOutcome(u.id, input.outcome, pickedRank);
 
   const reward = (phraseId: number, r: number) => {
     const ev = events.find((e) => e.phraseId === phraseId);
