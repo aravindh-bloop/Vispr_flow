@@ -61,8 +61,11 @@ function scriptLang(text: string): string {
   return 'en';
 }
 
-/** Find the phrase the corrected text refers to, or create it. */
-export function findOrCreatePhrase(repo: Repo, profileId: number, correctedText: string): PhraseRecord {
+/**
+ * Find the phrase the corrected text refers to, or create it (category "custom").
+ * `nativeText` (e.g. the AI decoder's Tamil rendering) is stored as the phrase's native text when given.
+ */
+export function findOrCreatePhrase(repo: Repo, profileId: number, correctedText: string, nativeText?: string): PhraseRecord {
   const phrases = repo.listPhrases(profileId);
   const target = toPhonetic(correctedText);
   let best: { p: PhraseRecord; s: number } | undefined;
@@ -73,11 +76,12 @@ export function findOrCreatePhrase(repo: Repo, profileId: number, correctedText:
     }
   }
   if (best && best.s >= LEARNING.CORRECTION_MATCH_MIN) return best.p;
-  const lang = scriptLang(correctedText);
+  const native = nativeText?.trim() && scriptLang(nativeText) !== 'en' ? nativeText.trim() : undefined;
+  const lang = scriptLang(native ?? correctedText);
   const id = repo.createPhrase({
     profileId,
     meaningEn: correctedText.trim(),
-    textNative: lang === 'en' ? null : correctedText.trim(),
+    textNative: native ?? (lang === 'en' ? null : correctedText.trim()),
     lang,
     category: 'custom',
     icon: '💬',
@@ -86,7 +90,14 @@ export function findOrCreatePhrase(repo: Repo, profileId: number, correctedText:
   return repo.listPhrases(profileId).find((p) => p.id === id)!;
 }
 
-export type FeedbackInput = { utteranceId: number; phraseId: number | null; outcome: Outcome; correctedText?: string };
+export type FeedbackInput = {
+  utteranceId: number;
+  phraseId: number | null;
+  outcome: Outcome;
+  correctedText?: string;
+  /** Confirming/picking an AI free-text candidate: saved as a new custom phrase so the keyless decoder finds it next time. */
+  freeText?: { en: string; native?: string };
+};
 export type FeedbackResult = { ok: true; learned: boolean; phraseId: number | null; reward: number | null };
 
 export function applyFeedback({ repo, arms }: LearningDeps, input: FeedbackInput): FeedbackResult {
@@ -106,6 +117,16 @@ export function applyFeedback({ repo, arms }: LearningDeps, input: FeedbackInput
     applyReward(arms, u.profileId, phraseId, ev?.contextKey ?? offScreenKey, r);
     if (ev) repo.setBanditReward(u.id, phraseId, r);
   };
+
+  // Free-text AI candidate confirmed or picked → new custom phrase with the heard text as its first variant.
+  if (input.freeText?.en.trim() && (input.outcome === 'confirmed' || input.outcome === 'picked')) {
+    const phrase = findOrCreatePhrase(repo, u.profileId, input.freeText.en, input.freeText.native);
+    learnVariant(repo, phrase, u.heardText, 'free-text');
+    repo.bumpUseCount(phrase.id);
+    for (const e of events) applySoftNegative(arms, u.profileId, e.phraseId, e.contextKey);
+    reward(phrase.id, 1);
+    return { ok: true, learned: true, phraseId: phrase.id, reward: 1 };
+  }
 
   // A typed/tile correction always teaches: this heard text meant that phrase.
   if (input.correctedText?.trim()) {

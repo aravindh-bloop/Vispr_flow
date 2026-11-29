@@ -80,6 +80,8 @@ export type DecodeResult = {
   emergency: boolean;
   emergencyReason?: string;
   explored: boolean;
+  /** Every phrase the decoder seriously considered (top-8 by similarity) with its calibrated confidence. */
+  pool: { phraseId: number; confidence: number; contextKey: string }[];
   ms: number;
 };
 
@@ -177,7 +179,7 @@ export function decode(input: DecodeInput): DecodeResult {
     ms: performance.now() - started,
   });
   if (!heard.compact || input.phrases.length === 0) {
-    return done({ candidates: [], route: 'retry', topConfidence: 0, emergency: Boolean(keyword), emergencyReason: keyword && `keyword "${keyword}"`, explored: false });
+    return done({ candidates: [], pool: [], route: 'retry', topConfidence: 0, emergency: Boolean(keyword), emergencyReason: keyword && `keyword "${keyword}"`, explored: false });
   }
 
   // 1–3. similarity → evidence, context prior; the bandit pool is the top-K by similarity.
@@ -267,7 +269,8 @@ export function decode(input: DecodeInput): DecodeResult {
 
   const emergencyPhrase = forced?.phrase.isEmergency && forced.confidence >= DECODER.EMERGENCY_PHRASE_MIN_CONF ? forced : undefined;
   const emergencyReason = keyword ? `keyword "${keyword}"` : emergencyPhrase ? `phrase "${emergencyPhrase.phrase.meaningEn}"` : undefined;
-  return done({ candidates, route: finalRoute, topConfidence: round(topConfidence), emergency: Boolean(emergencyReason), emergencyReason, explored });
+  const poolOut = withConf.map((c) => ({ phraseId: c.phrase.id, confidence: round(c.confidence), contextKey: c.contextKey }));
+  return done({ candidates, pool: poolOut, route: finalRoute, topConfidence: round(topConfidence), emergency: Boolean(emergencyReason), emergencyReason, explored });
 }
 
 function round(x: number): number {

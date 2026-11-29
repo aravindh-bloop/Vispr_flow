@@ -29,6 +29,8 @@ export type RoutineItem = { type: 'meal' | 'medicine' | string; time: string; la
 export type ProfileRecord = {
   id: number;
   name: string;
+  family?: { name: string; relation: string }[];
+  region?: string | null;
   languages: string[];
   replyLang: string;
   routine: RoutineItem[];
@@ -72,6 +74,10 @@ export interface Repo {
   bumpUseCount(phraseId: number): void;
   setPhraseWeight(phraseId: number, weight: number): void;
   lastListenerTurn(sessionId: string): string | undefined;
+  /** Chronological, newest last. */
+  recentTurns(sessionId: string, limit: number): { role: 'speaker' | 'listener'; text: string }[];
+  /** This speaker's own confirmed (heard → meant) pairs, newest first. */
+  recentConfirmedPairs(profileId: number, limit: number): { heardText: string; phraseId: number; meaningEn: string }[];
   createUtterance(u: Omit<UtteranceRecord, 'id' | 'outcome'>): number;
   getUtterance(id: number): UtteranceRecord | undefined;
   /** Most recent first. */

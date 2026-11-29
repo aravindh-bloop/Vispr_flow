@@ -6,7 +6,7 @@ type PhraseRow = {
   icon: string | null; is_emergency: number; use_count: number; weight: number;
 };
 type VariantRow = { id: number; phrase_id: number; heard_text: string; phonetic: string; source: string; confirmed_count: number; rejected_count: number };
-type ProfileRow = { id: number; name: string; languages_json: string; reply_lang: string; routine_json: string };
+type ProfileRow = { id: number; name: string; family_json: string; languages_json: string; reply_lang: string; region: string | null; routine_json: string };
 type UtteranceRow = {
   id: number; profile_id: number; heard_text: string; engine_stt: string | null; engine_decoder: string;
   top_phrase_id: number | null; confidence: number; outcome: Outcome | null;
@@ -25,8 +25,11 @@ export class SqliteRepo implements Repo {
   constructor(private db: Database.Database) {}
 
   getProfile(id: number): ProfileRecord | undefined {
-    const r = this.db.prepare('SELECT id, name, languages_json, reply_lang, routine_json FROM profiles WHERE id = ?').get(id) as ProfileRow | undefined;
-    return r && { id: r.id, name: r.name, languages: json(r.languages_json, ['en']), replyLang: r.reply_lang, routine: json<RoutineItem[]>(r.routine_json, []) };
+    const r = this.db.prepare('SELECT id, name, family_json, languages_json, reply_lang, region, routine_json FROM profiles WHERE id = ?').get(id) as ProfileRow | undefined;
+    return r && {
+      id: r.id, name: r.name, family: json(r.family_json, []), region: r.region, languages: json(r.languages_json, ['en']),
+      replyLang: r.reply_lang, routine: json<RoutineItem[]>(r.routine_json, []),
+    };
   }
   defaultProfileId(): number | undefined {
     return (this.db.prepare('SELECT id FROM profiles ORDER BY id LIMIT 1').get() as { id: number } | undefined)?.id;
@@ -83,6 +86,22 @@ export class SqliteRepo implements Repo {
         | { text: string }
         | undefined
     )?.text;
+  }
+  recentTurns(sessionId: string, limit: number): { role: 'speaker' | 'listener'; text: string }[] {
+    return (this.db.prepare('SELECT role, text FROM conversation_turns WHERE session_id = ? ORDER BY id DESC LIMIT ?').all(sessionId, limit) as {
+      role: 'speaker' | 'listener';
+      text: string;
+    }[]).reverse();
+  }
+  recentConfirmedPairs(profileId: number, limit: number): { heardText: string; phraseId: number; meaningEn: string }[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT v.heard_text, v.phrase_id, p.meaning_en FROM variants v JOIN phrases p ON p.id = v.phrase_id
+           WHERE p.profile_id = ? AND v.confirmed_count > 0 ORDER BY v.id DESC LIMIT ?`,
+        )
+        .all(profileId, limit) as { heard_text: string; phrase_id: number; meaning_en: string }[]
+    ).map((r) => ({ heardText: r.heard_text, phraseId: r.phrase_id, meaningEn: r.meaning_en }));
   }
   createUtterance(u: Omit<UtteranceRecord, 'id' | 'outcome'>): number {
     return Number(

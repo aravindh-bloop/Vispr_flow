@@ -57,6 +57,16 @@ export class MemoryRepo implements Repo {
   lastListenerTurn(sessionId: string) {
     return [...this.turns].reverse().find((t) => t.sessionId === sessionId && t.role === 'listener')?.text;
   }
+  recentTurns(sessionId: string, limit: number) {
+    return this.turns.filter((t) => t.sessionId === sessionId).slice(-limit).map(({ role, text }) => ({ role, text }));
+  }
+  recentConfirmedPairs(profileId: number, limit: number) {
+    return [...this.variants.values()]
+      .filter((v) => v.confirmedCount > 0 && this.phrases.get(v.phraseId)?.profileId === profileId)
+      .reverse()
+      .slice(0, limit)
+      .map((v) => ({ heardText: v.heardText, phraseId: v.phraseId, meaningEn: this.phrases.get(v.phraseId)!.meaningEn }));
+  }
   createUtterance(u: Omit<UtteranceRecord, 'id' | 'outcome'>): number {
     const id = this.next();
     this.utterances.set(id, { ...u, id, outcome: null });

@@ -1,35 +1,55 @@
+import { withSimBucket } from './bandit/context.js';
 import type { Rng } from './bandit/rng.js';
 import type { ArmStore } from './bandit/store.js';
 import { similarity } from './decoder/distance.js';
-import { decode, routeFor, type Candidate, type DecodeResult, type Exploration, type Route } from './decoder/phonetic.js';
+import { fuse, type FusedCandidate } from './decoder/fuse.js';
+import { LLM_DECODER, type LlmDecoder } from './decoder/llm.js';
+import { decode, routeFor, DECODER, type Candidate, type DecodeResult, type Exploration, type Route } from './decoder/phonetic.js';
 import { toPhonetic } from './decoder/transliterate.js';
+import type { PhraseRecord, ProfileRecord, Repo } from './decoder/types.js';
+import { log } from './log.js';
 import { textsFor, type PhraseTexts } from './phrase-texts.js';
-import type { Repo } from './decoder/types.js';
 
-export type UnderstandDeps = { repo: Repo; arms: ArmStore; rng?: Rng };
+export type UnderstandDeps = { repo: Repo; arms: ArmStore; rng?: Rng; llm?: LlmDecoder | null };
 export type UnderstandArgs = {
   profileId: number;
   heardText: string;
   sessionId?: string;
   localMinutes: number;
   sttEngine?: string;
+  /** Reply language the listener hears (for free-text LLM candidates). Defaults to the profile's. */
+  replyLang?: string;
   /** Offline simulation only; production uses the default ('alternatives'). */
   exploration?: Exploration;
+};
+
+export type ApiCandidate = {
+  phraseId: number | null;
+  text: string;
+  meaningEn: string;
+  confidence: number;
+  icon: string | null;
+  isEmergency: boolean;
+  texts: PhraseTexts;
+  /** An open-ended sentence from the AI decoder, not (yet) in the phrase bank. */
+  freeText: boolean;
+  /** Capped at 0.79 because it is about pain/medicine/breathing/body: always asks to confirm. */
+  medicalCapped: boolean;
 };
 
 export type UnderstandResult = {
   utteranceId: number;
   heardText: string;
   heardPhonetic: string;
-  candidates: (Pick<Candidate, 'phraseId' | 'text' | 'meaningEn' | 'confidence' | 'icon' | 'isEmergency'> & { texts: PhraseTexts })[];
+  candidates: ApiCandidate[];
   route: Route;
   emergency: boolean;
   emergencyReason?: string;
-  decoderEngine: 'phonetic';
+  decoderEngine: 'phonetic' | 'hybrid';
   decodeMs: number;
   /** "How it decided" panel. */
   bandit: { contextKey: string; posteriorMean: number; pulls: number; explored: boolean } | null;
-  explain: Candidate[];
+  explain: { phonetic: Candidate[]; fused: FusedCandidate[] | null };
   /** The last time this speaker made (almost) this same sound — powers "Understood faster than last time". */
   previous: { utteranceId: number; confidence: number; route: Route } | null;
 };
@@ -39,8 +59,15 @@ const SAME_SOUND = 0.9;
 
 export class UnknownProfileError extends Error {}
 
-/** Transcript → decoded candidates, persisted as an utterance + one bandit event per card shown. */
-export function understandText(deps: UnderstandDeps, args: UnderstandArgs): UnderstandResult {
+type Prepared = {
+  profile: ProfileRecord;
+  phrases: PhraseRecord[];
+  result: DecodeResult;
+  prev: { id: number; confidence: number } | undefined;
+};
+
+/** Phonetic decode (always runs; it is the grounding for the hybrid path too). */
+function prepare(deps: UnderstandDeps, args: UnderstandArgs): Prepared {
   const profile = deps.repo.getProfile(args.profileId);
   if (!profile) throw new UnknownProfileError(`profile ${args.profileId} not found`);
 
@@ -53,7 +80,7 @@ export function understandText(deps: UnderstandDeps, args: UnderstandArgs): Unde
     : undefined;
 
   const phrases = deps.repo.listPhrases(profile.id);
-  const result: DecodeResult = decode({
+  const result = decode({
     heardText: args.heardText,
     phrases,
     ctx: {
@@ -67,47 +94,132 @@ export function understandText(deps: UnderstandDeps, args: UnderstandArgs): Unde
     policy: 'bandit',
     exploration: args.exploration,
   });
+  return { profile, phrases, result, prev };
+}
 
-  const top = result.candidates[0];
+function phraseCandidate(p: PhraseRecord, confidence: number, medicalCapped = false): ApiCandidate {
+  return {
+    phraseId: p.id, text: p.textNative ?? p.meaningEn, meaningEn: p.meaningEn, confidence, icon: p.icon, isEmergency: p.isEmergency,
+    texts: textsFor(p), freeText: false, medicalCapped,
+  };
+}
+
+/** Persist the utterance + one bandit event per phrase card shown, and shape the API response. */
+function finalize(deps: UnderstandDeps, args: UnderstandArgs, prep: Prepared, fused: FusedCandidate[] | null): UnderstandResult {
+  const { profile, phrases, result, prev } = prep;
+  const byId = new Map(phrases.map((p) => [p.id, p]));
+  const replyLang = args.replyLang ?? profile.replyLang;
+
+  let candidates: ApiCandidate[];
+  let route: Route;
+  let emergency = result.emergency;
+  let emergencyReason = result.emergencyReason;
+
+  if (!fused) {
+    candidates = result.candidates.map((c) => phraseCandidate(byId.get(c.phraseId)!, c.confidence));
+    route = result.route;
+  } else {
+    candidates = fused.map((f) =>
+      f.phraseId !== null
+        ? phraseCandidate(byId.get(f.phraseId)!, f.confidence, f.medicalCapped)
+        : {
+            phraseId: null, text: f.textReply ?? f.textEn, meaningEn: f.textEn, confidence: f.confidence, icon: f.icon, isEmergency: false,
+            texts: { en: f.textEn, ...(f.textReply && (replyLang === 'ta' || replyLang === 'hi') ? { [replyLang]: f.textReply } : {}) },
+            freeText: true, medicalCapped: f.medicalCapped,
+          },
+    );
+    route = routeFor(candidates[0]?.confidence ?? 0);
+    // Emergency override (same rule as keyless): phonetic keyword/phrase, or a fused emergency phrase ≥ 0.35.
+    const fusedEmergency = candidates.find((c) => c.isEmergency && c.confidence >= DECODER.EMERGENCY_PHRASE_MIN_CONF);
+    if (!emergency && fusedEmergency) {
+      emergency = true;
+      emergencyReason = `phrase "${fusedEmergency.meaningEn}"`;
+    }
+    const forcedId = result.emergency ? result.candidates[0]?.phraseId : fusedEmergency?.phraseId;
+    if (emergency && forcedId != null) {
+      const forced = candidates.find((c) => c.phraseId === forcedId) ?? (byId.get(forcedId) && phraseCandidate(byId.get(forcedId)!, result.candidates[0]?.confidence ?? 0));
+      if (forced && candidates[0] !== forced) {
+        candidates = [forced, ...candidates.filter((c) => c !== forced)].slice(0, DECODER.TOP_N);
+        if (route === 'speak') route = 'pick';
+      }
+    }
+  }
+
+  const top = candidates[0];
   const utteranceId = deps.repo.createUtterance({
     profileId: profile.id,
     heardText: args.heardText,
     engineStt: args.sttEngine ?? null,
-    engineDecoder: 'phonetic',
+    engineDecoder: fused ? 'hybrid' : 'phonetic',
     topPhraseId: top?.phraseId ?? null,
-    confidence: result.topConfidence,
+    confidence: fused ? (top?.confidence ?? 0) : result.topConfidence,
   });
+
+  const poolKey = new Map(result.pool.map((p) => [p.phraseId, p.contextKey]));
+  const thetaOf = new Map(result.candidates.map((c) => [c.phraseId, c.theta ?? 0]));
+  const fallbackKey = result.pool[0] ? withSimBucket(result.pool[0].contextKey, 'low') : null;
   deps.repo.addBanditEvents(
-    result.candidates.map((c) => ({
-      profileId: profile.id,
-      utteranceId,
-      phraseId: c.phraseId,
-      contextKey: c.contextKey,
-      sampledTheta: c.theta ?? 0,
-      rankShown: c.rank,
-      reward: null,
-    })),
+    candidates.flatMap((c, i) => {
+      const key = c.phraseId !== null ? poolKey.get(c.phraseId) ?? fallbackKey : null;
+      return c.phraseId !== null && key
+        ? [{ profileId: profile.id, utteranceId, phraseId: c.phraseId, contextKey: key, sampledTheta: thetaOf.get(c.phraseId) ?? 0, rankShown: i + 1, reward: null }]
+        : [];
+    }),
   );
 
+  const ptop = result.candidates[0];
   return {
     utteranceId,
     heardText: args.heardText,
     heardPhonetic: result.heardPhonetic,
-    candidates: result.candidates.map(({ phraseId, text, meaningEn, confidence, icon, isEmergency }) => {
-      const p = phrases.find((x) => x.id === phraseId)!;
-      return { phraseId, text, meaningEn, confidence, icon, isEmergency, texts: textsFor(p) };
-    }),
-    route: result.route,
-    emergency: result.emergency,
-    emergencyReason: result.emergencyReason,
-    decoderEngine: 'phonetic',
+    candidates,
+    route,
+    emergency,
+    emergencyReason,
+    decoderEngine: fused ? 'hybrid' : 'phonetic',
     decodeMs: Math.round(result.ms * 100) / 100,
-    bandit: top?.posterior
-      ? { contextKey: top.contextKey, posteriorMean: round(top.posterior.mean), pulls: top.posterior.pulls, explored: result.explored }
+    bandit: ptop?.posterior
+      ? { contextKey: ptop.contextKey, posteriorMean: round(ptop.posterior.mean), pulls: ptop.posterior.pulls, explored: result.explored }
       : null,
-    explain: result.candidates,
+    explain: { phonetic: result.candidates, fused },
     previous: prev ? { utteranceId: prev.id, confidence: prev.confidence, route: routeFor(prev.confidence) } : null,
   };
+}
+
+/** Keyless path: transcript → phonetic decode → persisted utterance. (Used by tests and the simulation too.) */
+export function understandText(deps: UnderstandDeps, args: UnderstandArgs): UnderstandResult {
+  return finalize(deps, args, prepare(deps, args), null);
+}
+
+function hhmm(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Full path: phonetic decode, then — only when an LLM decoder is configured — the AI reading fused with it.
+ * Any LLM failure (timeout, refusal, bad JSON) leaves the phonetic result exactly as in the keyless path.
+ */
+export async function understand(deps: UnderstandDeps, args: UnderstandArgs): Promise<UnderstandResult> {
+  const prep = prepare(deps, args);
+  if (!deps.llm || !args.heardText.trim()) return finalize(deps, args, prep, null);
+
+  const started = Date.now();
+  const byId = new Map(prep.phrases.map((p) => [p.id, p]));
+  const llm = await deps.llm({
+    heardText: args.heardText,
+    profile: prep.profile,
+    localTime: hhmm(args.localMinutes),
+    replyLang: args.replyLang ?? prep.profile.replyLang,
+    phrases: prep.phrases,
+    pairs: deps.repo.recentConfirmedPairs(prep.profile.id, LLM_DECODER.RECENT_PAIRS),
+    turns: args.sessionId ? deps.repo.recentTurns(args.sessionId, LLM_DECODER.RECENT_TURNS) : [],
+    phonetic: prep.result.candidates.map((c) => ({ phraseId: c.phraseId, meaningEn: byId.get(c.phraseId)!.meaningEn, confidence: c.confidence })),
+  });
+  if (!llm) {
+    log.warn('decoder_fallback', { to: 'phonetic', ms: Date.now() - started });
+    return finalize(deps, args, prep, null);
+  }
+  return finalize(deps, args, prep, fuse(llm, prep.result.pool, prep.phrases));
 }
 
 function round(x: number) {
