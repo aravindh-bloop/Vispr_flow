@@ -21,16 +21,18 @@ Then open http://localhost:3000.
 3. **Phonetics → phrase:** weighted syllable edit distance tuned for dysarthria (dropped endings are cheap,
    repetitions and fillers are cheap) + Jaro-Winkler. Each phrase is matched against its native text, its English
    meaning, their single words and sub-phrases, and every slurred variant this speaker has had confirmed.
-4. **Chance correction:** unrelated texts score ≈0.48 similarity by chance (measured on the phrase bank), so only
-   similarity above 0.45 counts as evidence.
+4. **Chance correction:** unrelated phrases score ~0.48 similarity by chance, so only similarity above 0.45 counts
+   as evidence, and the confidence softmax runs over the top 8 candidates.
 5. **Context:** routine (meal/medicine time), how often a phrase is used, and whether the listener just asked a question.
 6. **Calibrated confidence → route:** ≥ 0.80 speak it · 0.50–0.80 show 3 cards · < 0.50 retry + tiles.
-   Emergency keywords (வலி / dard / help / மூச்சு / saans / fell …) are flagged in any script.
+   Emergency keywords (வலி / dard / help / மூச்சு / saans / fell …) are flagged in any script, and the emergency
+   phrase (keyword match, or any emergency phrase at ≥ 0.35 confidence) is always card 1.
 
 ## How Vispr Flow learns
 
-Vispr Flow adapts to each speaker with a **contextual bandit (Thompson sampling)** that learns online from every
-confirmation — no model retraining, all server-local. (It is not deep RL.)
+Vispr Flow uses **a contextual bandit with safe exploration: the first guess is always the best-known answer;
+exploration happens only among the alternative cards.** It learns online from every confirmation, with no model
+retraining, all server-local. (It is not deep RL.)
 
 | RL term | In Vispr Flow |
 |---|---|
@@ -38,33 +40,38 @@ confirmation — no model retraining, all server-local. (It is not deep RL.)
 | Context (state) | time-of-day bucket (med / meal / morning / day / evening / night) × listener-asked-a-question × phonetic-similarity bucket |
 | Arms (actions) | Each phrase that can be offered |
 | Reward | `1` confirmed ✓ or picked as first card · `0.5` picked as 2nd/3rd card · `0` rejected ✗ or retry |
-| Policy | Thompson sampling over Beta posteriors (Marsaglia–Tsang Gamma sampler) |
-| Update | Online, right after each feedback event, on the context arm and the phrase's global arm, with 0.98 forgetting so it tracks recovery |
+| Policy | Card 1: highest posterior-mean score `evidence × contextPrior × (0.5 + mean)`. Cards 2–3: Thompson sampling over Beta posteriors (Marsaglia–Tsang Gamma sampler) |
+| Update | Online, right after each feedback event, on the context arm and the phrase's global arm, with 0.98 forgetting |
 
-Safety: sampling only reorders cards in the "pick" range. Whether to **auto-speak** is decided on posterior
-*means*, so exploration can never speak an unconfirmed guess, and nothing auto-speaks before it has been confirmed
-at least once. Confirmed heard forms are also stored as the speaker's own slurred variants.
+Confirmed heard forms are also stored as the speaker's own slurred variants (shared with the fixed-weight baseline).
 
-### Does it learn? Offline simulation
+**What it actually gives us** (measured below, not assumed):
+- **Per-context learning:** separate evidence for meal time vs medicine time vs "the listener just asked a question",
+  instead of one global weight per phrase.
+- **Decay:** old evidence fades (×0.98 per update), so the model tracks a speaker whose speech changes during recovery.
+- **Calibrated confidence for speak / pick / retry:** posterior means feed the confidence that decides auto-speak, so
+  nothing auto-speaks before it has been confirmed, and exploration never changes what gets spoken.
 
-`npm run simulate:bandit -- --severity mild|severe` — 20 simulated speakers × 300 utterances; each of the 24 phrases
-has 2–4 habitual slurred forms (dropped endings, swapped consonants), intent follows the time of day, and an oracle
-caregiver gives feedback. First-guess accuracy per 50-utterance window:
+It does **not** beat simple fixed weights on first-guess accuracy in our simulation.
 
-| Utterances | mild: phonetic only | mild: fixed weights | mild: **Thompson bandit** | severe: phonetic only | severe: fixed weights | severe: **Thompson bandit** |
-|---|---|---|---|---|---|---|
-| 1–50    | 92.9% | 92.7% | 82.5% | 73.8% | 79.0% | 69.4% |
-| 51–100  | 91.6% | 91.8% | 87.1% | 72.8% | 79.1% | 72.4% |
-| 101–150 | 91.2% | 94.9% | 91.1% | 76.2% | 84.5% | 79.4% |
-| 151–200 | 91.8% | 94.5% | 91.4% | 75.5% | 85.5% | 81.8% |
-| 201–250 | 92.0% | 96.4% | 92.6% | 74.6% | 89.2% | 83.5% |
-| 251–300 | 91.6% | 96.5% | 93.9% | 75.1% | 89.6% | 85.0% |
+### Offline simulation
 
-Honest reading: learning clearly helps (severe: 69% → 85%), but in this simulation the Thompson bandit does **not**
-beat simple fixed weights on first-guess accuracy. A diagnostic run (`--ablation`, ranking by the bandit's posterior
-mean instead of a sample) matches fixed weights (96.1% mild / 87.6% severe), so the gap is the cost of exploration:
-here the caregiver always reveals the right phrase (card or tile), so exploring buys little. Raw data:
-`docs/bandit-simulation-*.csv`.
+`npm run simulate:bandit -- --severity mild|severe`: 20 simulated speakers × 300 utterances. Each of the 24 phrases
+has 2–4 habitual slurred forms (dropped endings, swapped consonants; *severe* stacks 2–3 per form), intent follows
+the time of day, and an oracle caregiver gives feedback (✓ / pick a card / tap a tile). First-guess accuracy:
+
+| Policy | mild, first 50 | mild, last 50 | severe, first 50 | severe, last 50 |
+|---|---|---|---|---|
+| (a) phonetic only, no learning | 93.5% | 92.4% | 76.0% | 77.3% |
+| (b) fixed weights (+0.05 / −0.03) | 91.9% | 96.7% | 78.1% | 89.9% |
+| (c) Thompson sampling on every card | 83.5% | 95.3% | 69.6% | 85.0% |
+| **(d) greedy card 1 + Thompson cards 2–3 (shipped)** | **90.6%** | **96.3%** | **75.8%** | **87.7%** |
+
+How to read it: learning clearly helps (severe: 76% → 88%). Making card 1 greedy removes most of the early cost of
+exploring (severe first 50: 69.6% → 75.8%). Fixed weights are still level or slightly ahead on first-guess accuracy
+(severe last 50: 89.9% vs 87.7%), partly because here the caregiver always reveals the right phrase, so exploration
+has little to discover. Auto-speak precision in the last window is ≥ 99.4% for every learning policy. Raw data,
+including top-3 accuracy and auto-speak rate: `docs/bandit-simulation-*.csv`.
 
 ## Credits
 

@@ -9,7 +9,10 @@
  * Policies, same utterances for each:
  *   (a) phonetic   — decoder + context priors, never learns
  *   (b) fixed      — Phase 2 learning: store variants, weight +0.05 / −0.03
- *   (c) bandit     — Phase 2B: store variants + contextual Thompson bandit (the production code path)
+ *   (c) thompson   — Phase 2B as first specified: Thompson sampling orders every card
+ *   (d) safe       — production: card 1 = best-known answer (posterior mean), Thompson only for cards 2–3
+ *   (e) greedy     — diagnostic (--ablation): every card by posterior mean, no exploration
+ * (c)–(e) share the same bandit arms, updates and variant learning, via understandText + applyFeedback.
  *
  * Severity: mild   — each habitual form is 1 distortion of the phrase (dropped ending or swapped consonant)
  *           severe — each habitual form stacks 2–3 distortions; extra noise per utterance is more likely
@@ -20,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mulberry32, type Rng } from '../src/bandit/rng.js';
 import { MemoryArmStore } from '../src/bandit/store.js';
-import { decode, type DecodePolicy } from '../src/decoder/phonetic.js';
+import { decode, type DecodePolicy, type Exploration } from '../src/decoder/phonetic.js';
 import { MemoryRepo, seedMemoryProfile } from '../src/decoder/memory-repo.js';
 import { syllabify } from '../src/decoder/syllables.js';
 import { toPhonetic } from '../src/decoder/transliterate.js';
@@ -124,7 +127,9 @@ function makeUtterances(rng: Rng, speaker: Speaker): Utterance[] {
 // ---------- running a policy ----------
 type Step = { first: boolean; top3: boolean; spoke: boolean; spokeRight: boolean };
 
-function run(policy: DecodePolicy | 'bandit' | 'bandit_greedy', utts: Utterance[], seed: number): Step[] {
+type Policy = { kind: 'none' | 'fixed' } | { kind: 'bandit'; exploration: Exploration };
+
+function run(policy: Policy, utts: Utterance[], seed: number): Step[] {
   const repo = new MemoryRepo();
   const arms = new MemoryArmStore();
   const rng = mulberry32(seed * 7919 + 1);
@@ -136,18 +141,8 @@ function run(policy: DecodePolicy | 'bandit' | 'bandit_greedy', utts: Utterance[
 
   return utts.map((u) => {
     const truth = ids[u.intent];
-    if (policy === 'bandit_greedy') {
-      // Same arms and updates as (c), but ranks by posterior mean: isolates the cost of exploration.
-      const r = decode({ heardText: u.heard, phrases: repo.listPhrases(profileId), ctx: { localMinutes: u.minutes, routine: ROUTINE }, profileId, arms, rng, policy: 'bandit', explore: false });
-      const uttId = repo.createUtterance({ profileId, heardText: u.heard, engineStt: null, engineDecoder: 'phonetic', topPhraseId: r.candidates[0]?.phraseId ?? null, confidence: r.topConfidence });
-      repo.addBanditEvents(r.candidates.map((c) => ({ profileId, utteranceId: uttId, phraseId: c.phraseId, contextKey: c.contextKey, sampledTheta: c.theta ?? 0, rankShown: c.rank, reward: null })));
-      const rank = r.candidates.findIndex((c) => c.phraseId === truth) + 1;
-      applyFeedback({ repo, arms }, { utteranceId: uttId, phraseId: truth, outcome: rank === 1 ? 'confirmed' : 'picked' });
-      const spoke = r.route === 'speak';
-      return { first: rank === 1, top3: rank >= 1, spoke, spokeRight: spoke && rank === 1 };
-    }
-    if (policy === 'bandit') {
-      const r = understandText({ repo, arms, rng }, { profileId, heardText: u.heard, localMinutes: u.minutes });
+    if (policy.kind === 'bandit') {
+      const r = understandText({ repo, arms, rng }, { profileId, heardText: u.heard, localMinutes: u.minutes, exploration: policy.exploration });
       const rank = r.candidates.findIndex((c) => c.phraseId === truth) + 1;
       const outcome = rank === 1 ? 'confirmed' : 'picked'; // rank 2–3 → card, 0 → tile (off-screen)
       applyFeedback({ repo, arms }, { utteranceId: r.utteranceId, phraseId: truth, outcome });
@@ -155,9 +150,10 @@ function run(policy: DecodePolicy | 'bandit' | 'bandit_greedy', utts: Utterance[
       return { first: rank === 1, top3: rank >= 1, spoke, spokeRight: spoke && rank === 1 };
     }
 
-    const r = decode({ heardText: u.heard, phrases: repo.listPhrases(profileId), ctx: { localMinutes: u.minutes, routine: ROUTINE }, profileId, policy, rng });
+    const decodePolicy: DecodePolicy = policy.kind;
+    const r = decode({ heardText: u.heard, phrases: repo.listPhrases(profileId), ctx: { localMinutes: u.minutes, routine: ROUTINE }, profileId, policy: decodePolicy, rng });
     const rank = r.candidates.findIndex((c) => c.phraseId === truth) + 1;
-    if (policy === 'fixed') {
+    if (policy.kind === 'fixed') {
       const phrases = repo.listPhrases(profileId);
       const chosen = phrases.find((p) => p.id === truth)!;
       learnVariant(repo, chosen, u.heard);
@@ -174,12 +170,13 @@ function run(policy: DecodePolicy | 'bandit' | 'bandit_greedy', utts: Utterance[
 }
 
 // ---------- experiment ----------
-const POLICIES: [string, DecodePolicy | 'bandit' | 'bandit_greedy'][] = [
-  ['a_phonetic', 'none'],
-  ['b_fixed_weights', 'fixed'],
-  ['c_thompson_bandit', 'bandit'],
+const POLICIES: [string, Policy][] = [
+  ['a_phonetic', { kind: 'none' }],
+  ['b_fixed_weights', { kind: 'fixed' }],
+  ['c_thompson_all_cards', { kind: 'bandit', exploration: 'full' }],
+  ['d_greedy1_thompson23', { kind: 'bandit', exploration: 'alternatives' }],
 ];
-if (args.includes('--ablation')) POLICIES.push(['d_bandit_greedy', 'bandit_greedy']);
+if (args.includes('--ablation')) POLICIES.push(['e_greedy_all_cards', { kind: 'bandit', exploration: 'none' }]);
 const windows = Math.ceil(N / WINDOW);
 type Acc = { first: number[]; top3: number[]; spoke: number[]; spokeRight: number[] };
 const results: Record<string, Acc> = {};
@@ -205,11 +202,11 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`.padStart(7);
 const perWindow = (w: number) => SEEDS * Math.min(WINDOW, N - w * WINDOW);
 console.log(`\nVispr Flow bandit simulation [${SEVERITY}] — ${SEEDS} simulated speakers × ${N} utterances (${((Date.now() - started) / 1000).toFixed(1)} s)\n`);
 console.log('First-guess accuracy per 50-utterance window');
-console.log('window      ' + POLICIES.map(([n]) => n.padStart(20)).join(''));
+console.log('window      ' + POLICIES.map(([n]) => n.padStart(22)).join(''));
 const csv = ['window,policy,first_guess_acc,top3_acc,auto_speak_rate,auto_speak_precision'];
 for (let w = 0; w < windows; w++) {
   const label = `${w * WINDOW + 1}–${Math.min(N, (w + 1) * WINDOW)}`.padEnd(12);
-  console.log(label + POLICIES.map(([n]) => pct(results[n].first[w] / perWindow(w)).padStart(20)).join(''));
+  console.log(label + POLICIES.map(([n]) => pct(results[n].first[w] / perWindow(w)).padStart(22)).join(''));
   for (const [n] of POLICIES) {
     const a = results[n];
     csv.push([`${w * WINDOW + 1}-${Math.min(N, (w + 1) * WINDOW)}`, n, a.first[w] / perWindow(w), a.top3[w] / perWindow(w), a.spoke[w] / perWindow(w), a.spoke[w] ? a.spokeRight[w] / a.spoke[w] : ''].join(','));
@@ -217,10 +214,10 @@ for (let w = 0; w < windows; w++) {
 }
 const last = windows - 1;
 console.log('\nLast window detail');
-console.log('policy               top-3 acc   auto-spoken   auto-speak precision');
+console.log('policy                 top-3 acc   auto-spoken   auto-speak precision');
 for (const [n] of POLICIES) {
   const a = results[n];
-  console.log(`${n.padEnd(20)} ${pct(a.top3[last] / perWindow(last))}     ${pct(a.spoke[last] / perWindow(last))}       ${a.spoke[last] ? pct(a.spokeRight[last] / a.spoke[last]) : '    n/a'}`);
+  console.log(`${n.padEnd(22)} ${pct(a.top3[last] / perWindow(last))}     ${pct(a.spoke[last] / perWindow(last))}       ${a.spoke[last] ? pct(a.spokeRight[last] / a.spoke[last]) : '    n/a'}`);
 }
 fs.mkdirSync(path.dirname(CSV), { recursive: true });
 fs.writeFileSync(CSV, csv.join('\n') + '\n');
