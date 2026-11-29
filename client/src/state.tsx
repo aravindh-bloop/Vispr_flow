@@ -2,18 +2,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type Health, type Lang, type Phrase, type Profile } from './api';
 import { useCloudTts } from './audio/tts';
+import { kv } from './idb';
 import { asLang } from './i18n';
+import { flushQueue, useOnline } from './offline';
 
-export type Screen = 'speak' | 'setup' | 'emergency' | 'dev-stt';
+export type Screen = 'speak' | 'setup' | 'tiles' | 'emergency' | 'dev-stt';
 
-const PATHS: Record<Screen, string> = { speak: '/', setup: '/setup', emergency: '/emergency', 'dev-stt': '/dev/stt' };
+const PATHS: Record<Screen, string> = { speak: '/', setup: '/setup', tiles: '/tiles', emergency: '/emergency', 'dev-stt': '/dev/stt' };
 function screenFromPath(path: string): Screen {
   return (Object.entries(PATHS).find(([, p]) => p === path)?.[0] as Screen | undefined) ?? 'speak';
 }
 
 const PROFILE_KEY = 'vf.profileId';
 const REPLY_KEY = 'vf.replyLang';
-const TILES_KEY = 'vf.tiles';
+// IndexedDB keys: last good copy of the profile and phrase bank, for offline use.
+const profileKey = (id: number) => `profile:${id}`;
+const phrasesKey = (id: number) => `phrases:${id}`;
 
 type AppState = {
   health: Health | null;
@@ -31,6 +35,7 @@ type AppState = {
   go: (s: Screen, state?: unknown) => void;
   navState: unknown;
   sessionId: string;
+  online: boolean;
 };
 
 const Ctx = createContext<AppState | null>(null);
@@ -51,13 +56,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [profile, setProfileState] = useState<Profile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [replyLang, setReplyLangState] = useState<Lang>(() => asLang(localStorage.getItem(REPLY_KEY) ?? undefined));
-  const [phrases, setPhrases] = useState<Phrase[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(TILES_KEY) ?? '[]') as Phrase[]; // offline copy for tiles
-    } catch {
-      return [];
-    }
-  });
+  const [phrases, setPhrases] = useState<Phrase[]>([]);
+  const online = useOnline();
   const [screen, setScreen] = useState<Screen>(() => screenFromPath(window.location.pathname));
   const [navState, setNavState] = useState<unknown>(null);
   const [sessionId] = useState(newSessionId);
@@ -70,6 +70,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         useCloudTts(h.engines.tts === 'sarvam');
       })
       .catch(() => setHealthFailed(true));
+    void flushQueue(); // anything queued while offline last time
   }, []);
 
   // Restore the last speaker; no stored speaker → setup.
@@ -82,23 +83,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     api
       .profile(stored)
-      .then(({ profile }) => setProfileState(profile))
-      .catch(() => {
-        localStorage.removeItem(PROFILE_KEY);
-        setScreen('setup');
+      .then(({ profile }) => {
+        setProfileState(profile);
+        void kv.set(profileKey(profile.id), profile);
+      })
+      .catch(async (err: unknown) => {
+        // Offline / server down: use the last good copy. Only a real "not found" sends us to setup.
+        const cached = await kv.get<Profile>(profileKey(stored));
+        if (cached && !(err instanceof Error && /no_profile/.test(err.message))) setProfileState(cached);
+        else {
+          localStorage.removeItem(PROFILE_KEY);
+          setScreen('setup');
+        }
       })
       .finally(() => setProfileLoading(false));
   }, []);
 
   const refreshPhrases = useCallback(() => {
     if (!profile) return;
+    const id = profile.id;
     api
-      .phrases(profile.id)
+      .phrases(id)
       .then(({ phrases }) => {
         setPhrases(phrases);
-        localStorage.setItem(TILES_KEY, JSON.stringify(phrases));
+        void kv.set(phrasesKey(id), phrases);
       })
-      .catch(() => undefined); // keep the offline copy
+      .catch(async () => setPhrases((await kv.get<Phrase[]>(phrasesKey(id))) ?? [])); // offline copy
   }, [profile]);
   useEffect(refreshPhrases, [refreshPhrases]);
 
@@ -116,6 +126,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const setProfile = useCallback((p: Profile) => {
     localStorage.setItem(PROFILE_KEY, String(p.id));
+    void kv.set(profileKey(p.id), p);
     setProfileState(p);
     setReplyLangState(p.replyLang);
     localStorage.setItem(REPLY_KEY, p.replyLang);
@@ -129,9 +140,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       health, healthFailed, profile, profileLoading, uiLang: asLang(profile?.languages[0]), replyLang, setReplyLang, setProfile,
-      phrases, refreshPhrases, screen, go, navState, sessionId,
+      phrases, refreshPhrases, screen, go, navState, sessionId, online,
     }),
-    [health, healthFailed, profile, profileLoading, replyLang, setReplyLang, setProfile, phrases, refreshPhrases, screen, go, navState, sessionId],
+    [health, healthFailed, profile, profileLoading, replyLang, setReplyLang, setProfile, phrases, refreshPhrases, screen, go, navState, sessionId, online],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -11,10 +11,11 @@ function describe(h: Health): { text: string; tone: 'local' | 'cloud' } {
 
 /** Always-visible strip saying which engine is active. */
 export function EngineBanner() {
-  const { health, healthFailed } = useApp();
+  const { health, healthFailed, online } = useApp();
   const info = health ? describe(health) : null;
-  const text = healthFailed ? 'Server not reachable — tiles still work offline.' : info?.text ?? 'Checking engine…';
-  const tone = healthFailed ? 'bg-danger text-ink' : info?.tone === 'cloud' ? 'bg-ok text-ink' : 'bg-panel text-paper';
+  const offline = !online || healthFailed;
+  const text = offline ? 'Offline — tiles and SOS still work' : info?.text ?? 'Checking engine…';
+  const tone = offline ? 'bg-warn text-ink font-bold' : info?.tone === 'cloud' ? 'bg-ok text-ink' : 'bg-panel text-paper';
   return (
     <div role="status" aria-live="polite" className={`${tone} w-full px-4 py-2 text-center text-[18px] leading-snug`}>
       {text}
