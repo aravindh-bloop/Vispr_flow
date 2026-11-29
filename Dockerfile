@@ -54,7 +54,9 @@ RUN apt-get update \
      || echo "WARN: Piper install failed; the app will use browser voices")
 COPY server/piper server/piper
 
-RUN mkdir -p /data
+# Writable for any user: hosts like Hugging Face Spaces run the container as uid 1000, not root.
+RUN mkdir -p /data \
+ && chmod 777 /data
 VOLUME ["/data"]
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
