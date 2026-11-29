@@ -21,7 +21,12 @@ RUN mkdir -p /models \
      || echo "WARN: Whisper model download failed; local STT will report 'unavailable'")
 
 COPY . .
-RUN npm run build && npm prune --omit=dev
+RUN npm run build && npm prune --omit=dev \
+ # transformers.js's Node build imports only onnxruntime-node/common: drop the browser runtime and
+ # the macOS/Windows native binaries a Linux container never loads (~225 MB).
+ && rm -rf node_modules/onnxruntime-web \
+           node_modules/onnxruntime-node/bin/napi-v*/darwin \
+           node_modules/onnxruntime-node/bin/napi-v*/win32
 
 # ---------- Stage 2: slim runtime ----------
 FROM node:20-slim
