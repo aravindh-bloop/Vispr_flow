@@ -19,6 +19,7 @@ import { LangToggle } from '../components/LangToggle';
 import { ListeningRing } from '../components/ListeningRing';
 import { TilesGrid } from '../components/TilesGrid';
 import { Toast } from '../components/Toast';
+import { fatigue } from '../fatigue';
 import { say } from '../i18n';
 import { useApp } from '../state';
 
@@ -68,6 +69,7 @@ export default function Speak() {
   const finish = useCallback(
     (said: Said) => {
       failures.current = 0;
+      fatigue.success();
       setCaregiverText('');
       setView({ k: 'done', said });
       refreshPhrases();
@@ -89,11 +91,17 @@ export default function Speak() {
   const toRetry = useCallback(
     (res: UnderstandResponse | null) => {
       failures.current += 1;
+      if (fatigue.fail()) {
+        // 3 failures in 120 s: rest with the tiles (spoken softly there); no auto-listening for 2 minutes.
+        yesRec.cancel();
+        go('tiles', { rest: true });
+        return;
+      }
       // Heard words that aren't a known phrase ≠ didn't hear anything.
       void speak(say(res?.heardText.trim() ? 'notKnownYet' : 'sayAgain', uiLang), uiLang);
       setView({ k: 'retry', res });
     },
-    [uiLang],
+    [uiLang, go, yesRec],
   );
 
   const handle = useCallback(
@@ -159,7 +167,7 @@ export default function Speak() {
       cycle = setInterval(() => {
         if (yesRec.state !== 'recording') setHighlight((h) => (h + 1) % cards.length);
       }, CYCLE_MS);
-      void yesRec.start({ autoListen: true });
+      if (!fatigue.resting()) void yesRec.start({ autoListen: true });
     });
     return () => {
       alive = false;
@@ -187,7 +195,7 @@ export default function Speak() {
       } catch {
         // ignore; tapping still works
       }
-      void yesRec.start({ autoListen: true });
+      if (!fatigue.resting()) void yesRec.start({ autoListen: true });
     });
   }, [yesRec, view, profile, choose]);
 
@@ -380,14 +388,19 @@ export default function Speak() {
               </div>
             )}
             <p className="text-center text-[28px]"><Bilingual k="orTapTile" lang={uiLang} /></p>
-            <TilesGrid phrases={phrases} lang={replyLang} onPick={(p) => choose(p, view.res, 'picked')} />
+            <TilesGrid phrases={phrases} lang={replyLang} uiLang={uiLang} onPick={(p) => choose(p, view.res, 'picked')} onSos={() => go('emergency', { source: 'sos', res: null })} />
           </div>
         )}
 
         {view.k === 'idle' && (
-          <BigButton variant="secondary" className="mt-auto w-full text-[28px]" onClick={() => go('setup')}>
-            <Bilingual k="setup" lang={uiLang} />
-          </BigButton>
+          <nav className="mt-auto grid w-full grid-cols-2 gap-3" aria-label="More">
+            <BigButton variant="secondary" className="text-[28px]" onClick={() => go('tiles')}>
+              🔲 <Bilingual k="tiles" lang={uiLang} />
+            </BigButton>
+            <BigButton variant="secondary" className="text-[28px]" onClick={() => go('setup')}>
+              ⚙️ <Bilingual k="setup" lang={uiLang} />
+            </BigButton>
+          </nav>
         )}
         {noVoice && view.k === 'idle' && <p className="text-center text-[20px] opacity-70"><Bilingual k="noVoice" lang={uiLang} /></p>}
       </main>

@@ -1,8 +1,8 @@
 import { t, type LabelKey, type Lang } from '../i18n';
 
 /** A label in the speaker's language with English underneath (English only when the speaker's language is English). */
-export function Bilingual({ k, lang, className = '' }: { k: LabelKey; lang: Lang; className?: string }) {
-  const [native, english] = t(k, lang);
+export function Bilingual({ k, lang, className = '', vars }: { k: LabelKey; lang: Lang; className?: string; vars?: Record<string, string | number> }) {
+  const [native, english] = t(k, lang, vars);
   return (
     <span className={className}>
       {native && <span className="block">{native}</span>}

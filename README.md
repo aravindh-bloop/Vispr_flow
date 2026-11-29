@@ -24,7 +24,20 @@ Then open http://localhost:3000.
    - Unsure (50–80%): three big cards; tap one, or say your "yes" while the right one lights up.
    - Lost (< 50%): "please say it again" plus a grid of tiles; after two misses the caregiver can say or type the meaning.
    - Emergency words jump straight to the emergency screen.
-3. It learns from every ✓, card and tile. Say the same thing again later and it shows
+3. **Tiles:** a 2×6 grid of the speaker's most-used phrases (tap → spoken instantly) with a fixed red **SOS** tile.
+   After 3 failed attempts within 2 minutes the app says *"Let's rest. Use the tiles."* and stops listening
+   automatically for 2 minutes.
+4. **Emergency:** an emergency word (வலி / dard / help / மூச்சு / saans / fell …), an emergency phrase, or the SOS
+   tile starts a 5-second countdown with a giant CANCEL (cancels are logged as false alarms). Then the caregiver is
+   alerted with what was said, the time, and a Google Maps link to the phone's location:
+   - **SMS** when Twilio is configured (`TWILIO_*` in `.env`) and the caregiver's phone is set;
+   - otherwise the screen says plainly that SMS isn't set up and offers a **WhatsApp** button with the message
+     ready to send (no keys needed).
+5. **Offline:** a service worker keeps the app shell, and the profile and phrase bank are cached in IndexedDB. With no
+   internet the banner says *"Offline — tiles and SOS still work"*: tiles speak with the on-device voice, SOS
+   builds the WhatsApp message on the phone, and tile taps and alerts are queued and synced when the connection
+   returns.
+6. It learns from every ✓, card and tile. Say the same thing again later and it shows
    *"Understood faster than last time: 28% → 82%"*.
 
 ## How Vispr Flow understands (keyless)

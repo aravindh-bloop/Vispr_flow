@@ -10,6 +10,8 @@ export type Health = {
   version: string;
   engines: Engines;
   models?: { stt: string; decoder: string; tts: string };
+  alerts?: 'sms' | 'whatsapp-link';
+  defaultCountryCode?: string;
   localStt: 'ready' | 'loading' | 'unavailable';
 };
 

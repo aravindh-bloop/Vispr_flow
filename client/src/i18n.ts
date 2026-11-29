@@ -26,19 +26,37 @@ const labels = {
   back: { en: 'Back', ta: 'பின்செல்', hi: 'वापस' },
   setup: { en: 'Setup', ta: 'அமைப்பு', hi: 'सेटअप' },
   noVoice: { en: 'No voice for this language on this device — the text is shown large instead.', ta: 'இந்த மொழிக்கு குரல் இல்லை — எழுத்து பெரிதாகக் காட்டப்படுகிறது.', hi: 'इस भाषा की आवाज़ नहीं है — लिखा हुआ बड़ा दिखाया गया है।' },
+  tiles: { en: 'Tiles', ta: 'படங்கள்', hi: 'टाइल्स' },
+  sos: { en: 'SOS', ta: 'அவசர உதவி', hi: 'आपात मदद' },
+  restNow: { en: "Let's rest. Use the tiles.", ta: 'கொஞ்சம் ஓய்வெடுப்போம். படங்களைப் பயன்படுத்துங்கள்.', hi: 'थोड़ा आराम करें। टाइल्स इस्तेमाल करें।' },
+  trySpeaking: { en: 'Try speaking again', ta: 'மீண்டும் பேசிப் பாருங்கள்', hi: 'फिर से बोलकर देखें' },
+  cancel: { en: 'CANCEL', ta: 'ரத்து', hi: 'रद्द करें' },
+  sendingHelp: { en: 'Sending help to {name} in {n}…', ta: '{name}-க்கு {n} வினாடியில் உதவி அனுப்பப்படும்…', hi: '{n} में {name} को मदद भेजी जाएगी…' },
+  alertSpoken: { en: 'Alert. Sending help to {name}.', ta: 'அவசரம். {name}-க்கு உதவி அனுப்புகிறேன்.', hi: 'आपातकाल। {name} को मदद भेज रहे हैं।' },
+  helpOnWay: { en: 'Help is on the way. {name} has been told.', ta: 'உதவி வருகிறது. {name}-க்கு தெரிவிக்கப்பட்டது.', hi: 'मदद आ रही है। {name} को बता दिया गया है।' },
+  sendOnWhatsapp: { en: 'Send to {name} on WhatsApp', ta: '{name}-க்கு WhatsApp-ல் அனுப்புங்கள்', hi: '{name} को WhatsApp पर भेजें' },
+  smsNotSetUp: { en: 'SMS is not set up, so the message has not been sent yet. Tap the green button to send it.', ta: 'SMS அமைக்கப்படவில்லை; செய்தி இன்னும் அனுப்பப்படவில்லை. பச்சை பொத்தானைத் தட்டுங்கள்.', hi: 'SMS सेट नहीं है, संदेश अभी नहीं गया। भेजने के लिए हरा बटन दबाएँ।' },
+  offlineQueued: { en: "You're offline. The alert is saved and will be logged when the internet is back.", ta: 'இணையம் இல்லை. எச்சரிக்கை சேமிக்கப்பட்டது; இணையம் வந்ததும் பதிவாகும்.', hi: 'इंटरनेट नहीं है। अलर्ट सहेजा गया, इंटरनेट आने पर दर्ज होगा।' },
+  imOkay: { en: "I'm okay now", ta: 'இப்போது நான் நலம்', hi: 'अब मैं ठीक हूँ' },
+  cancelled: { en: 'Cancelled. No alert was sent.', ta: 'ரத்து செய்யப்பட்டது. எச்சரிக்கை அனுப்பப்படவில்லை.', hi: 'रद्द किया गया। कोई अलर्ट नहीं भेजा गया।' },
 } satisfies Record<string, Record<Lang, string>>;
 
 export type LabelKey = keyof typeof labels;
 
 /** Returns [native, english]; native is null when the speaker's language is English. */
-export function t(key: LabelKey, lang: Lang): [string | null, string] {
+export function t(key: LabelKey, lang: Lang, vars?: Record<string, string | number>): [string | null, string] {
   const l = labels[key];
-  return [lang === 'en' ? null : l[lang], l.en];
+  return [lang === 'en' ? null : fill(l[lang], vars), fill(l.en, vars)];
+}
+
+/** Fill {placeholders}. */
+export function fill(text: string, vars: Record<string, string | number> = {}): string {
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
 /** One string for speaking: in the given language. */
-export function say(key: LabelKey, lang: Lang): string {
-  return labels[key][lang];
+export function say(key: LabelKey, lang: Lang, vars?: Record<string, string | number>): string {
+  return fill(labels[key][lang], vars);
 }
 
 export function asLang(code: string | undefined): Lang {

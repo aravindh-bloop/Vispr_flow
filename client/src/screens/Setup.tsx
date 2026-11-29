@@ -37,6 +37,7 @@ export default function Setup() {
   const [typed, setTyped] = useState('');
   const [draft, setDraft] = useState<ProfileDraft>({ name: null, family: [], languages: [], routine: [] });
   const [saved, setSaved] = useState<Profile | null>(null);
+  const [caregiver, setCaregiver] = useState({ name: '', phone: '' });
   const [error, setError] = useState<string | null>(null);
 
   const parse = async (text: string) => {
@@ -118,7 +119,11 @@ export default function Setup() {
     setStep({ k: 'busy', label: 'Saving…' });
     try {
       const languages = draft.languages.length ? draft.languages : ['en'];
-      const { profile } = await api.saveProfile({ name: draft.name.trim(), family: draft.family, languages, routine: draft.routine });
+      const { profile } = await api.saveProfile({
+        name: draft.name.trim(), family: draft.family, languages, routine: draft.routine,
+        caregiverName: caregiver.name.trim() || draft.family[0]?.name || null,
+        caregiverPhone: caregiver.phone.trim() || null,
+      });
       setSaved(profile);
       setProfile(profile);
       const { phrases } = await api.phrases(profile.id);
@@ -265,6 +270,15 @@ export default function Setup() {
                 <BigButton variant="secondary" className="text-[26px]" onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'meal', label: 'Lunch', time: '13:00' }] })}>+ Meal</BigButton>
                 <BigButton variant="secondary" className="px-3 text-[26px]" onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'medicine', name: 'Tablet', time: '08:00' }] })}>+ Medicine</BigButton>
               </div>
+            </section>
+
+            <section className={card}>
+              <h2 className="text-[26px] font-bold">Emergency contact</h2>
+              <p className="text-[20px] opacity-75">Who gets the alert when {draft.name || 'the speaker'} presses SOS or says an emergency word.</p>
+              <label htmlFor="cg-name" className="text-[22px]">Name</label>
+              <input id="cg-name" className={input} placeholder={draft.family[0]?.name ?? 'Caregiver'} value={caregiver.name} onChange={(e) => setCaregiver({ ...caregiver, name: e.target.value })} />
+              <label htmlFor="cg-phone" className="text-[22px]">Phone (WhatsApp / SMS)</label>
+              <input id="cg-phone" type="tel" inputMode="tel" autoComplete="tel" className={input} placeholder="+91 98765 43210" value={caregiver.phone} onChange={(e) => setCaregiver({ ...caregiver, phone: e.target.value })} />
             </section>
 
             <BigButton className="min-h-28 bg-ok text-[34px]" onClick={() => void save()}>✓ Yes, save</BigButton>
