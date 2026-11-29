@@ -32,8 +32,10 @@ export function CandidateCard({ item, lang, highlighted, onClick, confidence, co
         {item.icon ?? '💬'}
       </span>
       {/* min-w-0 + anywhere-wrap: long Tamil words must wrap inside the card, never widen the page */}
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <span className={`block font-bold ${compact ? 'text-[28px]' : 'text-[34px]'} leading-tight`}>{main}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:break-word]">
+        <span className={`block font-bold ${compact ? 'text-[28px]' : 'text-[34px]'} leading-tight`} lang={main === item.meaningEn ? 'en' : lang}>
+          {main}
+        </span>
         {main !== item.meaningEn && <span className={`block opacity-80 ${compact ? 'text-[22px]' : 'text-[24px]'}`}>{item.meaningEn}</span>}
         {'freeText' in item && item.freeText && <span className="block text-[20px] opacity-70">✨ AI suggestion — new sentence</span>}
       </span>

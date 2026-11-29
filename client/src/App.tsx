@@ -5,6 +5,9 @@ import Speak from './screens/Speak';
 import Tiles from './screens/Tiles';
 import Conversation from './screens/Conversation';
 import Progress from './screens/Progress';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import Phrases from './screens/Phrases';
+import Settings from './screens/Settings';
 import { AppProvider, useApp } from './state';
 
 function Screens() {
@@ -22,13 +25,17 @@ function Screens() {
   if (screen === 'tiles') return <Tiles />;
   if (screen === 'conversation') return <Conversation />;
   if (screen === 'progress') return <Progress />;
+  if (screen === 'settings') return <Settings />;
+  if (screen === 'phrases') return <Phrases />;
   return <Speak />;
 }
 
 export default function App() {
   return (
-    <AppProvider>
-      <Screens />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <Screens />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }
