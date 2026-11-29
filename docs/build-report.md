@@ -10,7 +10,7 @@ with **no API keys**. Cloud services are optional upgrades that fall back to the
 | | |
 |---|---|
 | Code | Server 4,700 lines (51 files) · client 4,805 lines (43 files) · tests 1,189 lines |
-| Tests | 147 unit tests in 17 files, all passing, plus headless-browser end-to-end suites |
+| Tests | 173 unit tests in 19 files, all passing, plus headless-browser end-to-end suites |
 | Image | One container, port 3000, ~1.8 GB (speech model and voices built in) |
 | First build | ~8 min (downloads models once); later start-ups take seconds and work offline |
 
@@ -140,6 +140,23 @@ shown as *Heard: … → Saying: …*:
 ✓ saves the repaired sentence as the speaker's phrase, with the heard text as its speech form. 25 new tests cover each
 rule, the phrase-bank match, the AI safety checks and the save-and-recognise loop.
 
+### 3.8 Automatic language and Tamil + English mode
+
+- Per-utterance language from Whisper's language-token probabilities (restricted to ta/hi/en; one shared encoder
+  pass). transformers.js 3.x has no Whisper language detection, so this reads the decoder's language logits directly.
+- The UI switches only after 2 confident (≥ 0.7) detections in a row. 4th mode **Tamil + English** (Tanglish
+  labels) after 2 mixed utterances. Manual choice in the top-right pauses switching for 10 minutes.
+- Mixed = English words in the transcript (Latin, or a curated list of loanwords in Tamil script) or Tamil and
+  English scores both ≥ 0.2. Measured on code-switched clips (Tamil voice + English voice): scores 25/71, 52/38.
+- With Wispr Flow: the speaker's languages are sent and Flow handles code-mixing.
+
+### 3.9 Pain / emergency check-in (rule-based)
+
+Where → how bad → (≥ 7) getting worse? / breathing, chest pain or one-sided weakness? → the speaker taps **Yes,
+it's an emergency** or **No, I'm okay**. Red flags pre-highlight Yes only. A template paragraph (en/ta/hi) built only
+from the answers is spoken, sent with the alert (speaker's language + English) and shown as what the caregiver
+receives; AI polish only if nothing is added. "Not a medical assessment. Call 108 if serious." always shown.
+
 ---
 
 ## 4. How a request flows
@@ -149,7 +166,7 @@ rule, the phrase-bank match, the AI safety checks and the save-and-recognise loo
 3. **Decode:** compare against each phrase's text (speaker's language, the spoken language, English meaning) and
    the speaker's learned forms. Apply time and routine context and the bandit's learned reliability.
 4. **Decide:**
-   - **Emergency word**: SOS countdown with the right phrase first.
+   - **Pain / emergency word**: spoken check-in, then the speaker decides (Yes → countdown + caregiver summary).
    - **Phrase ≥ 80%, or said word for word**: speak it.
    - **Clear sentence that isn't a phrase**: repair it (phrase bank → AI if keyed → rules), else say it as heard.
    - **Short sound, 50–80%**: three cards, plus listening for "yes".
@@ -216,7 +233,8 @@ is not dysarthric speech**: it shows relative model quality, not real-world accu
 - The Hindi Piper voice is **CC BY-NC-SA (non-commercial)**: fine for the hackathon, replace it for commercial use.
 - No login; the app assumes one trusted device or home network. No HTTPS inside the container.
 - Cloud keys (Wispr Flow, Gemini, OpenAI, Sarvam, Twilio): only request formats and fallbacks were verified, not a successful call.
-- Pain words open the SOS countdown by design; whether "I'm in pain" should just be spoken is still open.
+- A pain word pronounced with English sounds (e.g. "vali" read by an English voice) can be detected as English and missed; real Tamil speech was detected as Tamil in our tests.
+- Tamil + English detection is heuristic: heavily slurred Tamil can also split Whisper's scores; switching needs 2 in a row and only changes the display.
 
 ---
 

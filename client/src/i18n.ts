@@ -80,14 +80,62 @@ const labels = {
   micMissing: { en: 'No microphone was found.', ta: 'மைக்ரோஃபோன் கிடைக்கவில்லை.', hi: 'कोई माइक्रोफ़ोन नहीं मिला।' },
   micInsecure: { en: 'The microphone only works on a secure (https) page.', ta: 'மைக்ரோஃபோன் பாதுகாப்பான (https) பக்கத்தில் மட்டுமே வேலை செய்யும்.', hi: 'माइक्रोफ़ोन सिर्फ़ सुरक्षित (https) पेज पर चलता है।' },
   tryAgain: { en: 'Try again', ta: 'மீண்டும் முயலுங்கள்', hi: 'फिर कोशिश करें' },
+  // Triage (pain / emergency check). Not a medical assessment.
+  triageTitle: { en: "Let's check how you are", ta: 'எப்படி இருக்கீங்கன்னு பார்க்கலாம்', hi: 'देखते हैं आप कैसे हैं' },
+  disclaimer: {
+    en: 'Not a medical assessment. Call 108 if serious.',
+    ta: 'இது மருத்துவ மதிப்பீடு அல்ல. தீவிரமாக இருந்தால் 108-ஐ அழையுங்கள்.',
+    hi: 'यह चिकित्सा जाँच नहीं है। गंभीर हो तो 108 पर कॉल करें।',
+  },
+  call108: { en: 'Call 108', ta: '108-ஐ அழை', hi: '108 पर कॉल करें' },
+  yes: { en: 'Yes', ta: 'ஆமா', hi: 'हाँ' },
+  no: { en: 'No', ta: 'இல்ல', hi: 'नहीं' },
+  noPain: { en: 'No pain', ta: 'வலி இல்லை', hi: 'दर्द नहीं' },
+  answerByVoice: { en: 'Answer by voice', ta: 'குரலில் பதில் சொல்லுங்கள்', hi: 'बोलकर जवाब दें' },
+  notCaught: { en: "I didn't catch that. Tap an answer.", ta: 'புரியவில்லை. ஒரு பதிலைத் தட்டுங்கள்.', hi: 'समझ नहीं आया। कोई जवाब दबाएँ।' },
+  isEmergency: { en: 'Is this an emergency?', ta: 'இது அவசரமா?', hi: 'क्या यह आपातकाल है?' },
+  yesEmergency: { en: "Yes, it's an emergency", ta: 'ஆமா, அவசரம்', hi: 'हाँ, आपातकाल है' },
+  noOkay: { en: "No, I'm okay", ta: 'இல்ல, நான் நலமா இருக்கேன்', hi: 'नहीं, मैं ठीक हूँ' },
+  looksSerious: { en: 'Your answers sound serious.', ta: 'உங்கள் பதில்கள் தீவிரமாகத் தெரிகின்றன.', hi: 'आपके जवाब गंभीर लगते हैं।' },
+  noted: { en: "Okay. I've noted it for your family.", ta: 'சரி. உங்கள் குடும்பத்துக்காகக் குறித்து வைத்தேன்.', hi: 'ठीक है। मैंने आपके परिवार के लिए लिख लिया है।' },
+  caregiverReceives: { en: '{name} receives:', ta: '{name} பெறுவது:', hi: '{name} को यह मिलेगा:' },
+  langAuto: { en: 'Auto', ta: 'தானாக', hi: 'अपने-आप' },
 } satisfies Record<string, Record<Lang, string>>;
 
 export type LabelKey = keyof typeof labels;
 
+/**
+ * "Tamil + English" mode: how Tamil speakers who mix English actually talk (Tanglish, in Latin script).
+ * Labels without an entry fall back to Tamil. Spoken prompts stay in Tamil script for the Tamil voice.
+ */
+const TANGLISH: Partial<Record<LabelKey, string>> = {
+  speak: 'Pesunga', tapToSpeak: 'Tap panni pesunga', listening: 'Kekkuren…', stillListening: 'Innum kekkuren… relax-a pesunga',
+  waitingForVoice: 'Unga voice-kaga wait panren…', tooNoisy: 'Romba noise. Phone-a pakkathula vainga.', tapWhenDone: 'Mudinjadhum tap pannunga',
+  understanding: 'Purinjikkuren…', stop: 'Stop', correct: 'Correct', wrong: 'Thappu', learned: 'Learn panniten',
+  didYouMean: 'Idhu thaana?', noneOfThese: 'Idhula onnum illa', sayAgain: 'Innoru vaati sollunga', notKnownYet: 'Kettuchu, aana idhu innum theriyala. Thirumba sollunga, illa picture-a tap pannunga.',
+  sayYes: 'Correct-anadhu light aagum bodhu "aama" sollunga', back: 'Back', settings: 'Settings', tiles: 'Pictures', sos: 'SOS',
+  pain: 'Enga vali?', painHowMuch: 'Evlo vali?', conversation: 'Conversation', progress: 'Progress', reply: 'Reply',
+  speakerTalks: 'Speaker pesuraanga', trainVoice: 'En voice-a train pannu', recentlySaid: 'Recent-a sonnadhu', saidAsHeard: 'Ketta maadhiriye sonnen',
+  orDidYouMean: 'Illa idhu-va…', heardLabel: 'Kettadhu', sayingLabel: 'Solradhu', autoListenOn: 'Auto-listen ON', turnOff: 'Off pannu',
+  background: 'TV illa vera yaaro pesuna maadhiri irundhuchu, adhanaala onnum sollala. Ready-na tap panni pesunga.',
+  triageTitle: 'Eppadi irukeenganu paakalaam', disclaimer: 'Idhu medical assessment illa. Serious-a irundha 108-ku call pannunga.',
+  call108: '108-ku call', yes: 'Aama', no: 'Illa', noPain: 'Vali illa', answerByVoice: 'Voice-la answer pannunga',
+  notCaught: 'Puriyala. Oru answer-a tap pannunga.', isEmergency: 'Idhu emergency-a?', yesEmergency: 'Aama, emergency',
+  noOkay: "Illa, naan okay", looksSerious: 'Unga answers serious-a theriyudhu.', noted: 'Sari. Unga family-kaga note panniten.',
+  caregiverReceives: '{name}-ku poradhu:', langAuto: 'Auto',
+};
+
+let tanglish = false;
+/** Switch label display to Tamil + English (Tanglish). */
+export function setTanglish(on: boolean): void {
+  tanglish = on;
+}
+
 /** Returns [native, english]; native is null when the speaker's language is English. */
 export function t(key: LabelKey, lang: Lang, vars?: Record<string, string | number>): [string | null, string] {
   const l = labels[key];
-  return [lang === 'en' ? null : fill(l[lang], vars), fill(l.en, vars)];
+  const native = lang === 'ta' && tanglish && TANGLISH[key] ? TANGLISH[key]! : l[lang];
+  return [lang === 'en' ? null : fill(native, vars), fill(l.en, vars)];
 }
 
 /** Fill {placeholders}. */
@@ -105,3 +153,5 @@ export function asLang(code: string | undefined): Lang {
 }
 
 export const LANG_NAMES: Record<Lang, string> = { ta: 'தமிழ்', en: 'English', hi: 'हिंदी' };
+/** Names for the four UI modes (the 4th is Tamil + English). */
+export const MODE_NAMES = { ta: 'தமிழ்', en: 'English', hi: 'हिंदी', tg: 'Tamil + English' } as const;

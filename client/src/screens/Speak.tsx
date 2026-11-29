@@ -15,8 +15,8 @@ import { Bilingual } from '../components/Bilingual';
 import { BigButton } from '../components/BigButton';
 import { CandidateCard, phraseText } from '../components/CandidateCard';
 import { EngineBanner } from '../components/EngineBanner';
-import { LangToggle } from '../components/LangToggle';
 import { ContextChip } from '../components/ContextChip';
+import { LangMenu } from '../components/LangMenu';
 import { ListeningRing, type RingMode } from '../components/ListeningRing';
 import { loadRecent, pushRecent, RecentPhrases, type RecentItem } from '../components/RecentPhrases';
 import { sendOrQueue } from '../offline';
@@ -62,7 +62,7 @@ type SpeakProps = {
 export type { Said };
 
 export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang }: SpeakProps = {}) {
-  const { profile, uiLang, replyLang: appLang, setReplyLang, phrases, refreshPhrases, sessionId, health, go, settings, updateSettings } = useApp();
+  const { profile, uiLang, replyLang: appLang, phrases, refreshPhrases, sessionId, health, go, settings, updateSettings, noteDetection } = useApp();
   const replyLang: Lang = outLang ?? appLang;
   /** User tapped the ring while auto-listen was waiting: stay paused until they tap to speak again. */
   const autoPaused = useRef(false);
@@ -130,9 +130,11 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
 
   const handle = useCallback(
     (res: UnderstandResponse) => {
-      if (res.emergency) {
+      // Pain / emergency words: a short spoken check-in first; the speaker decides whether it is an emergency.
+      const emergencyPhrase = (res.route === 'speak' || res.route === 'say') && res.candidates[0]?.isEmergency;
+      if (res.emergency || emergencyPhrase) {
         void api.feedback({ utteranceId: res.utteranceId, phraseId: res.candidates[0]?.phraseId ?? null, outcome: 'emergency' }).catch(() => undefined);
-        go('emergency', { res });
+        go('triage', { res });
         return;
       }
       if ((res.route === 'speak' || res.route === 'say') && res.candidates[0]) {
@@ -177,16 +179,19 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
       }
       setView({ k: 'thinking' });
       try {
-        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: [uiLang] });
+        // Language is detected per utterance (ta/hi/en); the app switches only after 2 confident detections in a row.
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: ['auto'] });
+        const spoken = stt.detected?.lang ?? uiLang;
+        if (stt.detected && !embedded) noteDetection(stt.detected);
         setView({ k: 'thinking', heard: stt.text });
-        handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang, spokenLang: uiLang }));
+        handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang, spokenLang: spoken }));
       } catch (err) {
         // Network failure (offline, server down, timeout) vs a server-side error: both leave the tiles working.
         const network = !navigator.onLine || (err instanceof Error && /fetch|network|abort|timeout/i.test(`${err.name} ${err.message}`));
         toRetry(null, network);
       }
     });
-  }, [rec, profile, sessionId, handle, toRetry, uiLang, replyLang]);
+  }, [rec, profile, sessionId, handle, toRetry, uiLang, replyLang, noteDetection, embedded]);
 
   // Pick: softly read the options, then cycle the highlight and listen for the speaker's "yes".
   const pickKey = view.k === 'pick' ? `${view.res.utteranceId}-${view.afterReject}` : null;
@@ -342,9 +347,9 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
                 <span className="block text-[20px] font-semibold opacity-70">Vispr Flow</span>
                 <span className="block text-[32px] font-extrabold [overflow-wrap:break-word]">{profile.name}</span>
               </h1>
+              <LangMenu />
             </div>
             <ContextChip routine={profile.routine} profileId={profile.id} />
-            <LangToggle value={appLang} onChange={setReplyLang} />
           </header>
         </>
       )}

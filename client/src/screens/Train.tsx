@@ -10,7 +10,6 @@ import { Bilingual } from '../components/Bilingual';
 import { BigButton } from '../components/BigButton';
 import { phraseText } from '../components/CandidateCard';
 import { EngineBanner } from '../components/EngineBanner';
-import { LangToggle } from '../components/LangToggle';
 import { ListeningRing, type RingMode } from '../components/ListeningRing';
 import { MicHelp } from '../components/MicHelp';
 import { ScreenHeader } from '../components/ScreenHeader';
@@ -19,7 +18,7 @@ import { useApp } from '../state';
 type Result = { heard: string; learned: boolean; soundsLike?: string | null } | { error: string } | null;
 
 export default function Train() {
-  const { profile, phrases, refreshPhrases, uiLang, replyLang, setReplyLang, go } = useApp();
+  const { profile, phrases, refreshPhrases, uiLang, go } = useApp();
   const rec = useRecorder();
   // Fix the order when the screen opens, so learning doesn't reshuffle the list mid-session.
   const [order] = useState<number[]>(() => [...phrases].filter((p) => !p.isEmergency).sort((a, b) => a.learnedVariants - b.learnedVariants || a.id - b.id).map((p) => p.id));
@@ -59,9 +58,7 @@ export default function Train() {
   return (
     <div className="flex min-h-full flex-col">
       <EngineBanner />
-      <ScreenHeader title="trainVoice" lang={uiLang} subtitle={`${profile.name} · ${Math.min(i + 1, total)} / ${total}`}>
-        <LangToggle value={replyLang} onChange={setReplyLang} />
-      </ScreenHeader>
+      <ScreenHeader title="trainVoice" lang={uiLang} subtitle={`${profile.name} · ${Math.min(i + 1, total)} / ${total}`} />
       <main className="@container mx-auto flex w-full max-w-3xl flex-1 flex-col items-center gap-5 px-5 py-5">
         <div className="h-3 w-full overflow-hidden rounded-full bg-panel-2" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={i}>
           <div className="h-full bg-accent transition-all" style={{ width: `${(i / Math.max(1, total)) * 100}%` }} />

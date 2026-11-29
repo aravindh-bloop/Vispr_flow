@@ -26,9 +26,14 @@ export function whatsappLink(phoneE164: string | null, text: string): string {
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 }
 
-export function alertMessage(a: { speakerName: string; phraseText: string; meaningEn?: string | null; location?: Location | null; time: string }): string {
-  const said = a.meaningEn && a.meaningEn !== a.phraseText ? `“${a.phraseText}” (${a.meaningEn})` : `“${a.phraseText}”`;
+export function alertMessage(a: {
+  speakerName: string; phraseText: string; meaningEn?: string | null; location?: Location | null; time: string;
+  /** Triage paragraph(s) the speaker confirmed; replaces the one-line "They said …". */
+  summary?: string | null;
+}): string {
   const where = a.location ? ` Location: ${mapsLink(a.location)}` : ' Location not available.';
+  if (a.summary?.trim()) return `🚨 Vispr Flow alert: ${a.summary.trim()}${where}`;
+  const said = a.meaningEn && a.meaningEn !== a.phraseText ? `“${a.phraseText}” (${a.meaningEn})` : `“${a.phraseText}”`;
   return `🚨 Vispr Flow alert: ${a.speakerName} needs help. They said ${said} at ${a.time}.${where}`;
 }
 

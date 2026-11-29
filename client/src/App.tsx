@@ -10,6 +10,7 @@ import Phrases from './screens/Phrases';
 import Settings from './screens/Settings';
 import Pain from './screens/Pain';
 import Train from './screens/Train';
+import Triage from './screens/Triage';
 import { ReminderCard } from './components/ReminderCard';
 import { AppProvider, useApp } from './state';
 
@@ -28,6 +29,7 @@ function Screens() {
   if (screen === 'tiles') return <Tiles />;
   if (screen === 'pain') return <Pain />;
   if (screen === 'train') return <Train />;
+  if (screen === 'triage') return <Triage />;
   if (screen === 'conversation') return <Conversation />;
   if (screen === 'progress') return <Progress />;
   if (screen === 'settings') return <Settings />;

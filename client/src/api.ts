@@ -129,6 +129,8 @@ export type TranscribeResponse = {
   engine: 'local-whisper' | 'wispr-flow';
   ms: number;
   fellBack: boolean;
+  /** With lang=auto: the detected language of this utterance (ta/hi/en), its probability, and Tamil+English mixing. */
+  detected?: { lang: Lang; prob: number; mixed: boolean } | null;
 };
 
 export type TranscribeArgs = { audio: Blob; profileId?: number; sessionId?: string; lang?: string[] };
@@ -165,6 +167,9 @@ export const api = {
   care: (profileId: number, date: string) => request<CareState>(`/api/care?profileId=${profileId}&date=${date}`),
   careSummary: (profileId: number, date: string, clarity: number | null, attempts: number) =>
     request<{ ok: boolean; text: string }>(`/api/care/summary?profileId=${profileId}&date=${date}&clarity=${clarity ?? ''}&attempts=${attempts}`),
+  /** Caregiver summary wording (AI only when keyed and only if nothing is added); null on failure. */
+  polishSummary: (text: string, lang: Lang) =>
+    request<{ ok: boolean; text: string; polished: boolean }>('/api/triage/polish', json({ text, lang }), 8000).then((r) => r.text),
   backupUrl: (profileId: number) => `/api/profile/${profileId}/backup`,
   importProfile: (backup: unknown) => request<{ ok: boolean; profile: Profile; detail?: string }>('/api/profile/import', json(backup), 30_000),
   health: () => request<Health>('/api/health'),

@@ -6,7 +6,6 @@ import { Bilingual } from '../components/Bilingual';
 import { BigButton } from '../components/BigButton';
 import { CandidateCard, phraseText } from '../components/CandidateCard';
 import { EngineBanner } from '../components/EngineBanner';
-import { LangToggle } from '../components/LangToggle';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { TilesGrid } from '../components/TilesGrid';
 import { fatigue } from '../fatigue';
@@ -15,7 +14,7 @@ import { sendOrQueue } from '../offline';
 import { useApp } from '../state';
 
 export default function Tiles() {
-  const { profile, phrases, replyLang, setReplyLang, uiLang, go, refreshPhrases, navState } = useApp();
+  const { profile, phrases, replyLang, uiLang, go, refreshPhrases, navState } = useApp();
   const [said, setSaid] = useState<Phrase | null>(null);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState('');
@@ -61,9 +60,7 @@ export default function Tiles() {
   return (
     <div className="flex min-h-full flex-col">
       <EngineBanner />
-      <ScreenHeader title="tiles" lang={uiLang} subtitle={profile.name}>
-        <LangToggle value={replyLang} onChange={setReplyLang} />
-      </ScreenHeader>
+      <ScreenHeader title="tiles" lang={uiLang} subtitle={profile.name} />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-5 py-4">
         {resting && (
           <div className="rounded-3xl bg-panel p-4 text-center text-[30px] font-bold">

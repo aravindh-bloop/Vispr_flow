@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { speak } from '../audio/tts';
 import { BigButton } from '../components/BigButton';
 import { EngineBanner } from '../components/EngineBanner';
-import { LangToggle } from '../components/LangToggle';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Bilingual } from '../components/Bilingual';
 import { localDate, NUMBER_WORDS, PAIN_AREAS, PAIN_FACES, type PainArea } from '../care';
@@ -15,7 +14,7 @@ import { useApp } from '../state';
 const levelFill = (n: number) => (n <= 3 ? 'bg-ok' : n <= 6 ? 'bg-warn' : 'bg-danger');
 
 export default function Pain() {
-  const { profile, uiLang, replyLang, setReplyLang, go } = useApp();
+  const { profile, uiLang, replyLang, go } = useApp();
   const [area, setArea] = useState<PainArea | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   if (!profile) return null;
@@ -37,9 +36,7 @@ export default function Pain() {
   return (
     <div className="flex min-h-full flex-col">
       <EngineBanner />
-      <ScreenHeader title="pain" lang={uiLang} subtitle={profile.name} back="tiles">
-        <LangToggle value={replyLang} onChange={setReplyLang} />
-      </ScreenHeader>
+      <ScreenHeader title="pain" lang={uiLang} subtitle={profile.name} back="tiles" />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-5 py-4">
         {said && (
           <div className="animate-enter rounded-3xl bg-accent p-4 text-center text-on-bright" aria-live="polite">

@@ -175,6 +175,26 @@ habitual slurred forms each). First-guess accuracy:
    - **🎓 Train my voice** (home screen): the speaker says each phrase once and it becomes a confirmed form of their
      voice. A recording that is clearly a *different* phrase is refused ("that sounded like *I want water*").
    - In **Conversation**, a separate toggle sets the listener's language (e.g. an English-speaking doctor).
+   - **Language follows the speaker automatically.** Each utterance's language (Tamil, Hindi or English) is
+     detected from Whisper's own language scores. transformers.js has no Whisper language detection, so we read the
+     language-token probabilities after one shared encoder pass (~0.15 s extra). The app switches only after
+     **2 confident detections in a row** (≥ 70%), so a short or slurred clip never flips it. Two mixed Tamil +
+     English utterances in a row switch to a 4th mode, **Tamil + English**, with Tanglish labels ("Tap panni
+     pesunga"). Mixing is recognised from English words in the transcript (Latin, or loanwords in Tamil script such
+     as டாக்டர்) or from Whisper's scores splitting between Tamil and English. The small selector in the top-right
+     corner is a manual override and pauses auto-switching for 10 minutes. Keyless, mixed speech is transcribed in
+     its main language. **With a Wispr Flow key, the speaker's languages (e.g. `["ta","en"]`) are sent and Flow
+     handles code-mixing itself**, which is a real advantage of Flow for Tanglish speakers.
+   - **Pain and emergency words start a short check-in, not an instant SOS.** Spoken questions, one at a time, with
+     big buttons or a voice answer: *Where?* (body map) → *How bad, 0–10?* → if 7 or more, *Is it getting worse?* and
+     *Any trouble breathing, chest pain, or weakness on one side?* Then the speaker chooses **"Yes, it's an
+     emergency"** or **"No, I'm okay"**. **The app never decides alone.** Red flags (chest, breathing, one-sided
+     weakness, 8 or more) only pre-highlight "Yes". On Yes, one short paragraph is built from the answers only, for
+     example *"Murugan reported head pain, 8 out of 10, getting worse, no trouble breathing, chest pain or weakness on
+     one side, at 8:42 pm. Murugan says it is an emergency."* It is spoken aloud, sent through the alert in the
+     speaker's language plus English, and shown as **what the caregiver receives**. With an AI key the wording may
+     be smoothed, only if a check finds nothing added. The screen always shows *"Not a medical assessment. Call 108
+     if serious."* with a 108 call button. The SOS tile still goes straight to the countdown.
 3. **Tiles:** a 2×6 grid of the most-used phrases, spoken instantly, with a fixed **SOS** tile.
 4. **Emergency:** a 5 s countdown with a giant CANCEL (cancels are logged as false alarms). Then:
    - **SMS** when Twilio and a caregiver phone are set;

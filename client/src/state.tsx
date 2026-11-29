@@ -1,15 +1,17 @@
 /** App-wide state: server health (engines), current speaker profile, reply language and navigation. */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, type Health, type Lang, type Phrase, type Profile } from './api';
 import { useServerTts } from './audio/tts';
+import { decideMode, LANG_POLICY, speechLang, type Detected, type UiMode } from './language';
+import { setTanglish } from './i18n';
 import { kv } from './idb';
 import { asLang } from './i18n';
 import { flushQueue, useOnline } from './offline';
 
-export type Screen = 'speak' | 'setup' | 'settings' | 'phrases' | 'tiles' | 'pain' | 'train' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
+export type Screen = 'speak' | 'setup' | 'settings' | 'phrases' | 'tiles' | 'pain' | 'train' | 'triage' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
 
 const PATHS: Record<Screen, string> = {
-  speak: '/', setup: '/setup', settings: '/settings', phrases: '/phrases', tiles: '/tiles', pain: '/pain', train: '/train', conversation: '/conversation',
+  speak: '/', setup: '/setup', settings: '/settings', phrases: '/phrases', tiles: '/tiles', pain: '/pain', train: '/train', triage: '/triage', conversation: '/conversation',
   progress: '/progress', emergency: '/emergency', 'dev-stt': '/dev/stt',
 };
 
@@ -49,6 +51,9 @@ function screenFromPath(path: string): Screen {
 
 const PROFILE_KEY = 'vf.profileId';
 const REPLY_KEY = 'vf.replyLang';
+const MODE_KEY = 'vf.uiMode';
+const PAUSE_KEY = 'vf.langPausedUntil';
+const DETECT_KEY = 'vf.langDetections';
 // IndexedDB keys: last good copy of the profile and phrase bank, for offline use.
 const profileKey = (id: number) => `profile:${id}`;
 const phrasesKey = (id: number) => `phrases:${id}`;
@@ -61,7 +66,15 @@ type AppState = {
   /** Speaker's own language: UI labels are shown in it + English. */
   uiLang: Lang;
   replyLang: Lang;
+  /** Manual language choice (pauses auto-switching for 10 minutes). */
   setReplyLang: (l: Lang) => void;
+  /** Display mode: ta / hi / en, or 'tg' = Tamil + English. Speech for 'tg' is Tamil. */
+  uiMode: UiMode;
+  setUiMode: (m: UiMode) => void;
+  /** Feed each utterance's detected language; the app switches after 2 confident detections in a row. */
+  noteDetection: (d: Detected) => void;
+  /** Auto-switching is paused until this time (ms) after a manual choice. */
+  langPausedUntil: number;
   setProfile: (p: Profile) => void;
   phrases: Phrase[];
   refreshPhrases: () => void;
@@ -93,7 +106,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [healthFailed, setHealthFailed] = useState(false);
   const [profile, setProfileState] = useState<Profile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
-  const [replyLang, setReplyLangState] = useState<Lang>(() => asLang(localStorage.getItem(REPLY_KEY) ?? undefined));
+  const [uiMode, setUiModeState] = useState<UiMode>(() => {
+    const m = localStorage.getItem(MODE_KEY);
+    return m === 'tg' ? 'tg' : asLang(m ?? localStorage.getItem(REPLY_KEY) ?? undefined);
+  });
+  const replyLang = speechLang(uiMode);
+  setTanglish(uiMode === 'tg'); // label display follows the mode on this render
+  const [langPausedUntil, setLangPausedUntil] = useState(() => Number(localStorage.getItem(PAUSE_KEY)) || 0);
+  // Recent detections survive a reload (session only), so a streak isn't lost if the tab is reloaded.
+  const detections = useRef<Detected[]>((() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(DETECT_KEY) ?? '[]') as Detected[];
+    } catch {
+      return [];
+    }
+  })());
+  const applyMode = useCallback((m: UiMode) => {
+    setUiModeState(m);
+    localStorage.setItem(MODE_KEY, m);
+    localStorage.setItem(REPLY_KEY, speechLang(m));
+    detections.current = [];
+    sessionStorage.removeItem(DETECT_KEY);
+  }, []);
+  const setReplyLangState = applyMode;
   const [phrases, setPhrases] = useState<Phrase[]>([]);
   const online = useOnline();
   const [screen, setScreen] = useState<Screen>(() => screenFromPath(window.location.pathname));
@@ -190,17 +225,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPhrases([]);
   }, []);
 
-  const setReplyLang = useCallback((l: Lang) => {
-    setReplyLangState(l);
-    localStorage.setItem(REPLY_KEY, l);
-  }, []);
+  /** Manual choice from the language menu: pause auto-switching for 10 minutes. */
+  const setUiMode = useCallback((m: UiMode) => {
+    applyMode(m);
+    const until = Date.now() + LANG_POLICY.PAUSE_MS;
+    setLangPausedUntil(until);
+    localStorage.setItem(PAUSE_KEY, String(until));
+  }, [applyMode]);
+  const setReplyLang = useCallback((l: Lang) => setUiMode(l), [setUiMode]);
+  const noteDetection = useCallback(
+    (d: Detected) => {
+      detections.current = [...detections.current, d].slice(-LANG_POLICY.STREAK);
+      sessionStorage.setItem(DETECT_KEY, JSON.stringify(detections.current));
+      const next = decideMode(detections.current, uiMode, Date.now(), langPausedUntil);
+      if (next) applyMode(next);
+    },
+    [uiMode, langPausedUntil, applyMode],
+  );
 
   const value = useMemo<AppState>(
     () => ({
       health, healthFailed, profile, profileLoading, uiLang: replyLang, replyLang, setReplyLang, setProfile,
+      uiMode, setUiMode, noteDetection, langPausedUntil,
       phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile,
     }),
-    [health, healthFailed, profile, profileLoading, replyLang, setReplyLang, setProfile, phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile],
+    [health, healthFailed, profile, profileLoading, replyLang, setReplyLang, setProfile, uiMode, setUiMode, noteDetection, langPausedUntil, phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
