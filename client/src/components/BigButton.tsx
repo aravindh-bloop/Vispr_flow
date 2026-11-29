@@ -7,11 +7,11 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const styles = {
-  primary: 'bg-accent text-ink',
+  primary: 'bg-accent text-on-bright',
   secondary: 'bg-panel text-paper border-2 border-paper/40',
-  danger: 'bg-danger text-ink',
+  danger: 'bg-danger text-on-bright',
   /** Dark text on white — for use on coloured screens (e.g. the red emergency screen). */
-  light: 'bg-white text-ink border-2 border-ink/20',
+  light: 'bg-white text-on-bright border-2 border-ink/20',
 };
 
 const BASE = ['min-h-20', 'rounded-3xl', 'px-8', 'py-4', 'text-[32px]', 'font-bold', 'active:scale-[0.98]', 'disabled:opacity-50'];

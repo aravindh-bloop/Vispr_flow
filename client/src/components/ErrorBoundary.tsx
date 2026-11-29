@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       <div role="alert" className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-10 text-center">
         <p className="text-[36px] font-extrabold">Something went wrong on this screen.</p>
         <p className="text-[24px] opacity-80">Tiles and SOS still work.</p>
-        <button type="button" onClick={() => go('/tiles')} className="min-h-20 w-full max-w-md rounded-3xl bg-accent px-6 text-[32px] font-bold text-ink">
+        <button type="button" onClick={() => go('/tiles')} className="min-h-20 w-full max-w-md rounded-3xl bg-accent px-6 text-[32px] font-bold text-on-bright">
           🔲 Open tiles
         </button>
         <button type="button" onClick={() => go('/emergency')} className="min-h-20 w-full max-w-md rounded-3xl bg-sos px-6 text-[32px] font-bold text-white">

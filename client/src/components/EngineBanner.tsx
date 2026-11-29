@@ -15,7 +15,7 @@ export function EngineBanner() {
   const info = health ? describe(health) : null;
   const offline = !online || healthFailed;
   const text = offline ? 'Offline — tiles and SOS still work' : info?.text ?? 'Checking engine…';
-  const tone = offline ? 'bg-warn text-ink font-bold' : info?.tone === 'cloud' ? 'bg-ok text-ink' : 'bg-panel text-paper';
+  const tone = offline ? 'bg-warn text-on-bright font-bold' : info?.tone === 'cloud' ? 'bg-ok text-on-bright' : 'bg-panel text-paper';
   return (
     <div role="status" aria-live="polite" className={`${tone} w-full px-4 py-2 text-center text-[18px] leading-snug`}>
       {text}

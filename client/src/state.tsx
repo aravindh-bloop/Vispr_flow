@@ -19,10 +19,22 @@ export type Settings = {
   autoListen: boolean;
   /** Show the "How it decided" panel under results. */
   showReasoning: boolean;
+  /** High-contrast dark (default) or light — light reads better outdoors and for some low-vision users. */
+  theme: 'dark' | 'light';
+  /** Whole-interface size: 1 = default (text ≥ 28 px), up to 1.3. */
+  textScale: 1 | 1.15 | 1.3;
 };
+
+/** Theme and size live on <html> so every screen (and the error fallback) follows them. */
+export function applyLook(s: Pick<Settings, 'theme' | 'textScale'>): void {
+  const root = document.documentElement;
+  root.dataset.theme = s.theme;
+  root.style.setProperty('zoom', String(s.textScale));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'light' ? '#ffffff' : '#0b0f14');
+}
 const SETTINGS_KEY = 'vf.settings';
-const DEFAULT_SETTINGS: Settings = { autoListen: false, showReasoning: false };
-function loadSettings(): Settings {
+const DEFAULT_SETTINGS: Settings = { autoListen: false, showReasoning: false, theme: 'dark', textScale: 1 };
+export function loadSettings(): Settings {
   try {
     return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
   } catch {
@@ -90,6 +102,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSettings((s) => {
       const next = { ...s, ...patch };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      applyLook(next);
       return next;
     });
   }, []);
