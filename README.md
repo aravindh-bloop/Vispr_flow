@@ -126,8 +126,8 @@ habitual slurred forms each). First-guess accuracy:
 ## Using it
 
 1. **Setup (caregiver):** describe the speaker by voice or by typing, e.g. *"His name is Murugan, wife Lakshmi, son
-   Karthik, speaks Tamil and English, lunch at 1, BP tablet at 8."* Fix anything on the big cards and add an
-   emergency contact. Then have the speaker say 10 starter phrases; each becomes a confirmed sample of their voice.
+   Karthik, speaks Tamil and English, lunch at 1, BP tablet at 8."* Fix anything on the big cards by typing, or tap
+   🎤 Say on one card to re-say just that part (only that field changes). Add an emergency contact. Then have the speaker say 10 starter phrases; each becomes a confirmed sample of their voice.
 2. **Speak:** tap once and speak. Use the reply-language toggle (தமிழ் / English / हिंदी) to choose what the listener hears.
    - **Confident (≥ 80%):** spoken aloud. Tap ✓ within 8 s to teach it.
    - **Unsure (50–80%):** three cards. Tap one, or say your "yes" when the right one lights up.
@@ -151,8 +151,10 @@ habitual slurred forms each). First-guess accuracy:
    - turn on **auto-listen**, which starts listening when the speaker talks (no tap) and pauses during rests;
    - open the **"How it decided"** panel by default;
    - check which languages this device can voice, with a test button for each.
-9. **Phrases:** add the speaker's own phrases (e.g. *Hello / வணக்கம்* 👋, a grandchild's name), edit or delete them,
-   and **🎤 Teach**: record how the speaker says a phrase so it is understood next time.
+9. **Phrases:** add the speaker's own phrases (e.g. *Hello / வணக்கம் / नमस्ते* 👋, a grandchild's name), edit or delete
+   them, and **🎤 Teach**: record how the speaker says a phrase so it is understood next time. Each phrase can be given
+   in Tamil, Hindi and English, so it is spoken in whichever language the listener chose. With an AI key, blank
+   languages are translated automatically and flagged for checking. Without one, they fall back to the English meaning.
 10. **How it decided:** under every result, an expandable panel shows what was heard, its phonetic form, each
     card's sound match, context boost, learned reliability and (with an AI key) the AI/phonetic split and medical cap.
 11. **Installable:** add it to the home screen (web app manifest + icons). Screen readers get the right language for

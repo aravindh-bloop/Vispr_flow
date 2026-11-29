@@ -107,10 +107,10 @@ export default function Emergency() {
     <div className="flex min-h-full flex-col overflow-x-hidden bg-sos text-white">
       <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 px-6 py-8 text-center [overflow-wrap:break-word]">
         <div className="text-[72px]" aria-hidden>{what.icon ?? '🆘'}</div>
-        <p className="text-[40px] font-extrabold leading-tight">{what.text}</p>
+        <p className="w-full text-[40px] font-extrabold leading-tight">{what.text}</p>
         {what.text !== what.meaningEn && <p className="text-[28px] opacity-90">{what.meaningEn}</p>}
 
-        <div className="mt-2 text-[48px] font-extrabold leading-tight" aria-live="assertive">
+        <div className="mt-2 w-full text-[40px] font-extrabold leading-tight sm:text-[48px]" aria-live="assertive">
           {phase.k === 'countdown' && <Bilingual k="sendingHelp" lang={uiLang} vars={{ name: caregiver, n: phase.n }} />}
           {phase.k === 'sending' && <span>…</span>}
           {phase.k === 'sent' && <Bilingual k="helpOnWay" lang={uiLang} vars={{ name: caregiver }} />}
