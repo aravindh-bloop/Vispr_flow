@@ -181,10 +181,11 @@ export const api = {
   },
   profiles: () => request<{ ok: boolean; profiles: Profile[] }>('/api/profiles'),
   deleteProfile: (id: number) => request<{ ok: boolean }>(`/api/profile/${id}`, { method: 'DELETE' }),
-  addPhrase: (body: { profileId: number; meaningEn: string; textNative?: string; icon?: string }) =>
-    request<{ ok: boolean; id: number }>('/api/phrases', json(body)),
-  updatePhrase: (id: number, body: { meaningEn?: string; textNative?: string; icon?: string }) =>
-    request<{ ok: boolean }>(`/api/phrases/${id}`, { ...json(body), method: 'PATCH' }),
+  // texts: what the listener hears in each language; blank → AI translation when keyed, else English.
+  addPhrase: (body: { profileId: number; meaningEn: string; texts?: { ta?: string; hi?: string }; icon?: string }) =>
+    request<{ ok: boolean; id: number; translated: string[] }>('/api/phrases', json(body), 30_000),
+  updatePhrase: (id: number, body: { meaningEn?: string; texts?: { ta?: string; hi?: string }; icon?: string }) =>
+    request<{ ok: boolean; translated: string[] }>(`/api/phrases/${id}`, { ...json(body), method: 'PATCH' }, 30_000),
   deletePhrase: (id: number) => request<{ ok: boolean }>(`/api/phrases/${id}`, { method: 'DELETE' }),
   turn: (body: { sessionId: string; profileId: number; role: 'speaker' | 'listener'; text: string; lang?: Lang; translateTo?: Lang }) =>
     request<{ ok: boolean; id: number; translation: string | null; translationAvailable: boolean }>('/api/conversation/turn', json(body), 20_000),
