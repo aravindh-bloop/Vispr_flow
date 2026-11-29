@@ -10,7 +10,7 @@ with **no API keys**. Cloud services are optional upgrades that fall back to the
 | | |
 |---|---|
 | Code | Server 4,700 lines (51 files) · client 4,805 lines (43 files) · tests 1,189 lines |
-| Tests | 122 unit tests in 16 files, all passing, plus headless-browser end-to-end suites |
+| Tests | 147 unit tests in 17 files, all passing, plus headless-browser end-to-end suites |
 | Image | One container, port 3000, ~1.8 GB (speech model and voices built in) |
 | First build | ~8 min (downloads models once); later start-ups take seconds and work offline |
 
@@ -125,6 +125,21 @@ in-memory version for tests and the simulation and a SQLite version for the serv
 | Long background speech spoken | No length limit | More than 20 words = TV or other people: not spoken, no emergency, auto-listen pauses |
 | Unclear why the mic started | Auto-listen state not visible | Blue "Auto-listen is on · Turn off" bar on the home screen |
 
+### 3.7 Sentence repair (all three languages)
+
+Telegraphic speech ("i sleep now", "water me") is turned into one complete, polite sentence with the same meaning,
+shown as *Heard: … → Saying: …*:
+
+1. **Phrase bank:** content-word overlap (with phonetic matching for inflections) → that phrase's full sentence,
+   keeping "now"/"later" if said.
+2. **With an AI key:** a strict rewrite, accepted only if `validateRepair()` finds nothing added (no new content
+   words, names, numbers, times or symptoms; ≤ 12 words; medical content grammar-only).
+3. **Keyless rules:** en / ta / hi patterns for "I *verb* now", "*noun* me", bare noun or verb. Answers and symptom
+   words are never rewritten.
+
+✓ saves the repaired sentence as the speaker's phrase, with the heard text as its speech form. 25 new tests cover each
+rule, the phrase-bank match, the AI safety checks and the save-and-recognise loop.
+
 ---
 
 ## 4. How a request flows
@@ -136,7 +151,7 @@ in-memory version for tests and the simulation and a SQLite version for the serv
 4. **Decide:**
    - **Emergency word**: SOS countdown with the right phrase first.
    - **Phrase ≥ 80%, or said word for word**: speak it.
-   - **Clear sentence that isn't a phrase**: say it as heard.
+   - **Clear sentence that isn't a phrase**: repair it (phrase bank → AI if keyed → rules), else say it as heard.
    - **Short sound, 50–80%**: three cards, plus listening for "yes".
    - **Nothing clear**: say again. **Long or background speech**: note only, nothing spoken.
 5. **Speak:** server voice (Piper, or Sarvam if keyed); browser voice only if the server is unreachable.

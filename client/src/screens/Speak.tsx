@@ -24,7 +24,7 @@ import { MicHelp } from '../components/MicHelp';
 import { ReasoningPanel } from '../components/ReasoningPanel';
 import { Toast } from '../components/Toast';
 import { fatigue } from '../fatigue';
-import { say } from '../i18n';
+import { say, t } from '../i18n';
 import { useApp } from '../state';
 
 const CONFIRM_WINDOW_MS = 8000;
@@ -402,10 +402,21 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
             <div className="rounded-3xl bg-panel p-6 text-center">
               <div className="text-[72px]" aria-hidden>{view.cand.icon}</div>
               {view.cand.asHeard && <p className="text-[22px] font-semibold opacity-75"><Bilingual k="saidAsHeard" lang={uiLang} /></p>}
+              {view.cand.repairedFrom && (
+                <div className="mb-2 flex flex-col items-center gap-1 text-[22px]" aria-label={`Heard ${view.cand.repairedFrom}`}>
+                  <p className="opacity-75 [overflow-wrap:break-word]">
+                    {t('heardLabel', uiLang)[0] ?? t('heardLabel', uiLang)[1]}: “{view.cand.repairedFrom}”
+                  </p>
+                  <p className="font-semibold opacity-90">
+                    ↓ {t('sayingLabel', uiLang)[0] ?? t('sayingLabel', uiLang)[1]}
+                    {view.cand.repairBy === 'ai' && <span className="opacity-70"> · AI</span>}
+                  </p>
+                </div>
+              )}
               <p className="text-[40px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={view.cand.asHeard ? uiLang : replyLang}>
                 {view.cand.asHeard ? view.cand.text : phraseText(view.cand, replyLang)}
               </p>
-              {!view.cand.asHeard && phraseText(view.cand, replyLang) !== view.cand.meaningEn && <p className="text-[28px] opacity-80">{view.cand.meaningEn}</p>}
+              {!view.cand.asHeard && !phraseText(view.cand, replyLang).startsWith(view.cand.meaningEn) && <p className="text-[28px] opacity-80">{view.cand.meaningEn}</p>}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <BigButton className="min-h-28 bg-ok text-[36px]" onClick={() => onConfirm(view)}>

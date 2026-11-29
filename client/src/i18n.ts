@@ -46,6 +46,8 @@ const labels = {
   },
   autoListenOn: { en: 'Auto-listen is on', ta: 'தானாகக் கேட்பது இயக்கத்தில்', hi: 'अपने-आप सुनना चालू है' },
   turnOff: { en: 'Turn off', ta: 'நிறுத்து', hi: 'बंद करें' },
+  heardLabel: { en: 'Heard', ta: 'கேட்டது', hi: 'सुना' },
+  sayingLabel: { en: 'Saying', ta: 'சொல்வது', hi: 'बोल रहे हैं' },
   saidAsHeard: { en: 'Said as heard', ta: 'கேட்டபடியே சொன்னது', hi: 'जैसा सुना वैसा कहा' },
   orDidYouMean: { en: 'Or did you mean…', ta: 'அல்லது இதுவா…', hi: 'या आपका मतलब…' },
   trainVoice: { en: 'Train my voice', ta: 'என் குரலைப் பழக்கு', hi: 'मेरी आवाज़ सिखाएँ' },

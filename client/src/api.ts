@@ -76,6 +76,9 @@ export type Candidate = {
   medicalCapped: boolean;
   /** The transcript itself, spoken exactly as heard (route 'say'). */
   asHeard?: boolean;
+  /** Sentence repair: what was actually heard, and how the full sentence was made. */
+  repairedFrom?: string;
+  repairBy?: 'phrase' | 'rule' | 'ai';
 };
 export type Route = 'speak' | 'pick' | 'say' | 'retry';
 export type ExplainCandidate = {

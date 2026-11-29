@@ -156,8 +156,19 @@ habitual slurred forms each). First-guess accuracy:
 2. **Speak:** tap once and speak. The language toggle (தமிழ் / English / हिंदी) sets the app's language: the screen,
    the language Whisper listens for, and the voice. Every result is **said aloud**.
    - **A saved phrase, confidently (≥ 80%, or said word for word):** spoken. Tap ✓ within 8 s to teach it.
-   - **A clear sentence that isn't a saved phrase:** **said as heard**, with ✓ / ✗ and up to two likely phrases
-     underneath. ✓ saves it as a new phrase.
+   - **Telegraphic speech is repaired** into one complete, polite sentence with the same meaning, shown as
+     *Heard: "i sleep now" → Saying: "I want to sleep now"*:
+     1. **Phrase bank first:** if the content words are exactly a saved phrase (in the spoken language or its
+        English meaning), that phrase's full sentence is said, keeping a "now"/"later" the speaker said.
+     2. **With an AI key:** one short, polite sentence in the listener's language. It is used **only if** a safety
+        check finds nothing added (no new content words, names, numbers, times or symptoms; ≤ 12 words; for
+        medical content, grammar words only). Otherwise step 3 applies.
+     3. **Keyless rules (en / ta / hi):** "I *verb* now" → "I want to *verb* now" (நான் இப்போ தூங்கணும் / मुझे अभी
+        सोना है); "*noun* me" → "Please give me *noun*" (தயவுசெய்து எனக்கு … கொடுங்க / कृपया मुझे … दीजिए); a bare
+        noun → "I need *noun*" (எனக்கு … வேணும் / मुझे … चाहिए). Answers like "yes" and symptom words are never rewritten.
+     ✓ saves the repaired sentence as the speaker's phrase, with what was heard as its speech form.
+   - **A clear sentence that isn't a saved phrase and fits no rule:** **said as heard**, with ✓ / ✗ and up to two
+     likely phrases underneath. ✓ saves it as a new phrase.
    - **Unsure between phrases (50–80%, short sounds):** three cards. Tap one, or say your "yes" when it lights up.
    - **Nothing clear:** "say it again", with one button to Tiles. After two misses the caregiver can say or type
      the meaning, and it is learned.
