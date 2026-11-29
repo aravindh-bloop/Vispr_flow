@@ -50,3 +50,28 @@ export function collapseRepeats(text: string, maxN = 4): string {
   }
   return words.join(' ');
 }
+
+/** Whisper's stock outputs for noise / silence (from its training subtitles), when they are the whole transcript. */
+const NOISE_TRANSCRIPTS = [
+  /^(thanks|thank you) for watching[.!]*$/i, /subscribe/i, /subtitles? (by|from)/i, /amara\.org/i,
+  /^\W*(inaudible|music|applause|silence|noise|laughter)\W*$/i,
+];
+export function isNoiseTranscript(text: string): boolean {
+  const t = text.trim();
+  return !t || NOISE_TRANSCRIPTS.some((r) => r.test(t));
+}
+
+/** Whisper loop that collapseRepeats can't catch: a phrase of 2+ words repeated (often cut off at the token cap). */
+export function looksLikeLoop(text: string): boolean {
+  const words = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  for (let n = 2; n <= 4; n++) {
+    const seen = new Map<string, number>();
+    for (let i = 0; i + n <= words.length; i++) {
+      const g = words.slice(i, i + n).join(' ');
+      const last = seen.get(g);
+      if (last !== undefined && i - last >= n) return true; // same phrase again, not overlapping
+      if (last === undefined) seen.set(g, i);
+    }
+  }
+  return false;
+}

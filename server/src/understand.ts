@@ -9,6 +9,7 @@ import { toPhonetic } from './decoder/transliterate.js';
 import type { PhraseRecord, ProfileRecord, Repo } from './decoder/types.js';
 import { log } from './log.js';
 import { textsFor, type PhraseTexts } from './phrase-texts.js';
+import { isNoiseTranscript, looksLikeLoop } from './stt/postprocess.js';
 
 export type UnderstandDeps = { repo: Repo; arms: ArmStore; rng?: Rng; llm?: LlmDecoder | null };
 export type UnderstandArgs = {
@@ -57,6 +58,11 @@ export const AS_HEARD = {
   /** Phrase cards shown under the heard sentence as alternatives, if at least this likely. */
   ALTERNATIVES: 2,
   ALTERNATIVE_MIN_CONF: 0.25,
+  /**
+   * More words than this is not a request from the speaker (people with dysarthria speak in short bursts): it is a
+   * TV, a call or other people in the room. It is not said aloud and cannot raise an emergency.
+   */
+  MAX_WORDS: 20,
   /** Heard text this close to a saved phrase's full text (any language) → speak that phrase. */
   EXACT_PHRASE_SIM: 0.95,
   /** Heard sounds this close to a form the speaker already confirmed → that phrase, not the raw transcript. */
@@ -66,6 +72,7 @@ export const AS_HEARD = {
 const FILLERS = new Set(['uh', 'um', 'umm', 'hmm', 'mm', 'ah', 'oh', 'eh', 'haan', 'hm']);
 
 export function clearSpeech(text: string): boolean {
+  if (isNoiseTranscript(text) || looksLikeLoop(text) || wordCount(text) > AS_HEARD.MAX_WORDS) return false;
   const words = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).filter((w) => !FILLERS.has(w));
   const letters = words.join('').replace(/\p{M}/gu, '').length;
   if (letters < AS_HEARD.MIN_LETTERS) return false;
@@ -108,6 +115,8 @@ export type UnderstandResult = {
   emergencyReason?: string;
   decoderEngine: 'phonetic' | 'hybrid';
   decodeMs: number;
+  /** Long speech or Whisper noise: probably not the speaker (TV, other people). Nothing was said aloud. */
+  background?: boolean;
   /** "How it decided" panel. */
   bandit: { contextKey: string; posteriorMean: number; pulls: number; explored: boolean } | null;
   explain: { phonetic: Candidate[]; fused: FusedCandidate[] | null };
@@ -207,9 +216,17 @@ function finalize(deps: UnderstandDeps, args: UnderstandArgs, prep: Prepared, fu
     }
   }
 
+  // Background speech (a TV, other people) or a Whisper artefact: never spoken, never an emergency.
+  const background = Boolean(args.heardText.trim()) && (wordCount(args.heardText) > AS_HEARD.MAX_WORDS || isNoiseTranscript(args.heardText) || looksLikeLoop(args.heardText));
+  if (background) {
+    emergency = false;
+    emergencyReason = undefined;
+    route = 'retry';
+  }
+
   // The speaker said a saved phrase word for word (e.g. "I need the toilet"): that phrase, spoken — even when
   // similar phrases ("I need my medicine") split the calibrated confidence. Never over an emergency or a medical cap.
-  if (!emergency && route !== 'speak') {
+  if (!background && !emergency && route !== 'speak') {
     const exact = result.candidates.find((c) => (c.match.kind === 'native' || c.match.kind === 'meaning') && c.match.rawSimilarity >= AS_HEARD.EXACT_PHRASE_SIM);
     const card = exact && candidates.find((c) => c.phraseId === exact.phraseId && !c.medicalCapped);
     if (card) {
@@ -268,6 +285,7 @@ function finalize(deps: UnderstandDeps, args: UnderstandArgs, prep: Prepared, fu
       : null,
     explain: { phonetic: result.candidates, fused },
     previous: prev ? { utteranceId: prev.id, confidence: prev.confidence, route: routeFor(prev.confidence) } : null,
+    ...(background ? { background: true } : {}),
   };
 }
 

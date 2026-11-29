@@ -56,3 +56,32 @@ describe('whole phrases in any language', () => {
     expect(r.candidates[0].meaningEn).toBe('I am in pain');
   });
 });
+
+import { emergencyKeyword } from '../src/decoder/keywords';
+import { toPhonetic } from '../src/decoder/transliterate';
+import { isNoiseTranscript, looksLikeLoop } from '../src/stt/postprocess';
+
+describe('not the speaker: TV, other people, Whisper noise', () => {
+  const F1 = "So 400 second run pre-start for Lewis Hamilton I dare say the computer program is not bad at all. You don't really want to be doing that and trying to sort out what's happening on your dash";
+  it('long background speech is not said aloud and raises no emergency', () => {
+    const s = freshSpeaker();
+    const r = understandText(s, { profileId: s.profileId, heardText: F1, localMinutes: AFTERNOON, spokenLang: 'en' });
+    expect(r.route).toBe('retry');
+    expect(r.emergency).toBe(false);
+    expect(r.background).toBe(true);
+  });
+  it('emergency words only at the start of a word', () => {
+    expect(emergencyKeyword(toPhonetic('pre-start for Lewis Hamilton'))).toBeUndefined();
+    expect(emergencyKeyword(toPhonetic('start the car'))).toBeUndefined();
+    expect(emergencyKeyword(toPhonetic('எனக்கு வலிக்குது'))).toBe('vali');
+    expect(emergencyKeyword(toPhonetic('va li kutu'))).toBe('vali');
+    expect(emergencyKeyword(toPhonetic('मुझे दर्द हो रहा है'))).toBeDefined();
+  });
+  it("Whisper's noise tags and loops are never spoken", () => {
+    expect(isNoiseTranscript('[inaudible')).toBe(true);
+    expect(isNoiseTranscript('Thanks for watching!')).toBe(true);
+    expect(looksLikeLoop('பாடிக்குள்ளாப்பே சமா நான் பார்த்துக்கொள்ளலாம் என்று நான் செய்துகொள்ளலாம் என்று நான் செய்துகொள்ளலா')).toBe(true);
+    expect(looksLikeLoop('I am going to eat now')).toBe(false);
+    expect(clearSpeech('[inaudible')).toBe(false);
+  });
+});

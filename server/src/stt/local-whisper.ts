@@ -75,6 +75,7 @@ export function warmUp(): void {
 function clean(text: string): string {
   return text
     .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ') // [Music], (inaudible) …
+    .replace(/\[[^\]]*$|\([^)]*$/g, ' ') // …and the same tags cut off mid-way: "[inaudible"
     .replace(/\s+/g, ' ')
     .trim();
 }
