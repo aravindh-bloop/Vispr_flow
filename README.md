@@ -161,7 +161,19 @@ habitual slurred forms each). First-guess accuracy:
     sizes (Settings → Look). Fonts are bundled. On the Speak screen, the mic colour shows its state (yellow = ready,
     blue = waiting for voice, red = listening). A chip shows when a meal or medicine is due, and **Recently said**
     repeats a phrase with one tap. New users see a three-step welcome.
-12. **Installable:** add it to the home screen (web app manifest + icons). Screen readers get the right language for
+12. **Pain:** *Where does it hurt?* (Tiles, or after saying "I am in pain"). Tap the body area, then 0–10 on a
+    face scale. The app says, for example, *"நெஞ்சு வலிக்குது. வலி பத்துக்கு 7"* in the listener's language and logs
+    it. Chest pain also offers SOS.
+13. **Meal & medicine reminders:** at each routine time, a card says *"மாத்திரை நேரம்: BP tablet"* once and asks
+    ✓ Taken / ⏰ Later (10 min) / ✗ Skip. Answers go to a care log, queued if offline. This only works while the app
+    is open; there are no background push notifications.
+14. **Type to speak and all phrases:** on Tiles, type anything to have it read out (and save it as a phrase), or
+    browse every phrase grouped by category.
+15. **Care today (Progress):** today's meals and medicines, a 7-day medicine record, recent pain reports, and
+    **📤 Share today's summary**, a factual text for the family WhatsApp group.
+16. **Backup & restore (Settings):** download a speaker's phrases and every learned speech form as JSON. Restoring
+    on another device adds them as a new speaker and never overwrites. Learned card rankings rebuild with use.
+17. **Installable:** add it to the home screen (web app manifest + icons). Screen readers get the right language for
     Tamil and Hindi text. If a screen ever fails to render, a fallback keeps Tiles and SOS one tap away.
 
 `/dev/stt` is a diagnostic page that shows the raw transcription, the engine used and the latency.

@@ -332,7 +332,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
                 <span className="block text-[32px] font-extrabold [overflow-wrap:break-word]">{profile.name}</span>
               </h1>
             </div>
-            <ContextChip routine={profile.routine} />
+            <ContextChip routine={profile.routine} profileId={profile.id} />
             <LangToggle value={replyLang} onChange={setReplyLang} />
           </header>
         </>
@@ -376,6 +376,11 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1 }: Speak
                 <p className="text-[40px] font-extrabold leading-tight">{view.said.text}</p>
                 {view.said.text !== view.said.meaningEn && <p className="text-[28px] opacity-80">{view.said.meaningEn}</p>}
                 {view.said.learned && <p className="mt-2 text-[28px] font-bold text-ok"><Bilingual k="learned" lang={uiLang} /></p>}
+                {!embedded && view.said.meaningEn === 'I am in pain' && (
+                  <BigButton variant="secondary" className="mt-3 w-full text-[24px]" onClick={() => go('pain')}>
+                    🤕 <Bilingual k="pain" lang={uiLang} /> →
+                  </BigButton>
+                )}
               </div>
             )}
           </>

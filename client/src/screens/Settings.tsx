@@ -39,6 +39,7 @@ export default function Settings() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [voices, setVoices] = useState<Record<Lang, boolean> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [restored, setRestored] = useState<string | null>(null);
 
   useEffect(() => {
     api.profiles().then((r) => setProfiles(r.profiles)).catch(() => undefined);
@@ -58,6 +59,19 @@ export default function Settings() {
       go('setup');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const restore = async (file: File) => {
+    setError(null);
+    setRestored(null);
+    try {
+      const data: unknown = JSON.parse(await file.text());
+      const r = await api.importProfile(data);
+      setProfiles((ps) => [...ps, r.profile]);
+      setRestored(`✓ Restored ${r.profile.name} as a new speaker. Switch to them above.`);
+    } catch (e) {
+      setError(e instanceof SyntaxError ? 'That file is not a Vispr Flow backup.' : e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -170,6 +184,12 @@ export default function Settings() {
             onChange={(v) => updateSettings({ autoListen: v })}
           />
           <Toggle
+            label="Meal & medicine reminders"
+            help="At each routine time, say it and ask “Taken? / Later / Skip”. Only while the app is open."
+            on={settings.reminders}
+            onChange={(v) => updateSettings({ reminders: v })}
+          />
+          <Toggle
             label="Show “How it decided”"
             help="Open the explanation under every result: what was heard, scores, learning."
             on={settings.showReasoning}
@@ -195,6 +215,34 @@ export default function Settings() {
               To hear Tamil, install a Tamil text-to-speech voice in the phone’s settings (e.g. Google Text-to-speech → Tamil), or add a Sarvam key.
             </p>
           )}
+        </section>
+
+        <section className={card} aria-label="Backup">
+          <h2 className="text-[28px] font-bold">Backup</h2>
+          <p className="text-[20px] opacity-80">
+            Save {profile.name}’s phrases and everything learned about their speech to a file, to move to a new phone or keep safe. Restoring adds a new speaker; nothing is overwritten.
+          </p>
+          <a
+            href={api.backupUrl(profile.id)}
+            download
+            className="flex min-h-20 items-center justify-center rounded-3xl bg-accent px-4 py-3 text-center text-[26px] font-bold text-on-bright"
+          >
+            ⬇️ Download backup
+          </a>
+          <label className="flex min-h-20 cursor-pointer items-center justify-center rounded-3xl border-2 border-paper/40 px-4 py-3 text-center text-[26px] font-bold focus-within:outline focus-within:outline-4 focus-within:outline-accent">
+            ⬆️ Restore from a backup file
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) void restore(f);
+              }}
+            />
+          </label>
+          {restored && <p className="text-[22px] font-bold">{restored}</p>}
         </section>
 
         <section className={card} aria-label="About">

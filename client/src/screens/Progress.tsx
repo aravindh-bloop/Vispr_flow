@@ -6,6 +6,8 @@ import { BigButton } from '../components/BigButton';
 import { EngineBanner } from '../components/EngineBanner';
 import { LineChart } from '../components/LineChart';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { CareToday } from '../components/CareToday';
+import { Toast } from '../components/Toast';
 import { useApp } from '../state';
 
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -14,6 +16,7 @@ export default function Progress() {
   const { profile, uiLang, replyLang } = useApp();
   const [data, setData] = useState<ProgressData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (!profile) return;
@@ -41,6 +44,8 @@ export default function Progress() {
                 {today && today.attempts > 0 ? `${today.firstGuess} of ${today.attempts} spoken attempts` : 'No spoken attempts yet today'}
               </p>
             </section>
+
+            <CareToday profileId={profile.id} today={today} onToast={setToast} />
 
             <div className="grid grid-cols-2 gap-4">
               <section className="rounded-3xl bg-panel p-5">
@@ -102,6 +107,7 @@ export default function Progress() {
           </>
         )}
       </main>
+      <Toast text={toast} onDone={() => setToast(null)} />
     </div>
   );
 }
