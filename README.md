@@ -1,97 +1,100 @@
 # Vispr Flow
 
-Voice-first web app for people with dysarthria: the speaker talks, Vispr Flow works out what they mean and says it clearly to the listener, in the listener's language — and learns each speaker's speech from caregiver confirmations.
+**Voice-first communication for people with dysarthria** (slow, slurred or broken speech after a stroke, or with
+cerebral palsy, Parkinson's or ALS). The speaker talks; Vispr Flow works out what they mean and says it clearly to
+the listener, in the listener's language. It learns each speaker's own speech from caregiver confirmations.
 
-## Run
+*Scaler × Wispr Flow "India Runs on Voice", Round 2. Theme: **Everyday access for all**.*
+
+## Run it
 
 ```bash
 docker compose up
 ```
 
-Then open http://localhost:3000.
+Open **http://localhost:3000**. **No keys needed.** With no `.env`, everything runs on the local engine: Whisper on
+the server, our phonetic decoder, and the browser's voice. Keys are optional upgrades (see [Optional keys](#optional-keys)).
 
-**Keys are optional.** With no `.env` the app runs entirely on its local engine (on-device Whisper + our phonetic decoder + browser speech). Copy `.env.example` to `.env` and add keys for higher accuracy.
+The first `docker compose up` builds the image and downloads the Whisper model once, which takes a few minutes. After
+that, start-up takes seconds and works offline.
 
-## Using it
+## Try it in 60 seconds
 
-1. **Setup (caregiver):** tap the mic and describe the speaker, e.g. *"His name is Murugan, wife Lakshmi, son Karthik,
-   speaks Tamil and English, lunch at 1, BP tablet at 8."* Check the cards (everything is editable), then have the
-   speaker say 10 starter phrases. Each one becomes a confirmed sample of their voice. Judges: **Load demo speaker
-   (Murugan)** skips all of this and comes with pre-learned slurred forms.
-2. **Speak:** tap once and speak. Pauses are fine: it waits until 4 s of silence after speech.
-   - Confident (≥ 80%): it says the phrase aloud in the listener's language (தமிழ் / English / हिंदी toggle); tap ✓ within
-     8 s to teach it.
-   - Unsure (50–80%): three big cards; tap one, or say your "yes" while the right one lights up.
-   - Lost (< 50%): "please say it again" plus a grid of tiles; after two misses the caregiver can say or type the meaning.
-   - Emergency words jump straight to the emergency screen.
-3. **Tiles:** a 2×6 grid of the speaker's most-used phrases (tap → spoken instantly) with a fixed red **SOS** tile.
-   After 3 failed attempts within 2 minutes the app says *"Let's rest. Use the tiles."* and stops listening
-   automatically for 2 minutes.
-4. **Emergency:** an emergency word (வலி / dard / help / மூச்சு / saans / fell …), an emergency phrase, or the SOS
-   tile starts a 5-second countdown with a giant CANCEL (cancels are logged as false alarms). Then the caregiver is
-   alerted with what was said, the time, and a Google Maps link to the phone's location:
-   - **SMS** when Twilio is configured (`TWILIO_*` in `.env`) and the caregiver's phone is set;
-   - otherwise the screen says plainly that SMS isn't set up and offers a **WhatsApp** button with the message
-     ready to send (no keys needed).
-5. **Offline:** a service worker keeps the app shell, and the profile and phrase bank are cached in IndexedDB. With no
-   internet the banner says *"Offline — tiles and SOS still work"*: tiles speak with the on-device voice, SOS
-   builds the WhatsApp message on the phone, and tile taps and alerts are queued and synced when the connection
-   returns.
-6. **Conversation (doctor visit):** "Speaker talks" runs the full speak flow; "Reply" transcribes the listener and
-   shows it large, reading it aloud slowly for the speaker (translated into the speaker's language when an AI decoder
-   key is set; shown as heard otherwise). Every turn is saved and given to Wispr Flow / the AI decoder as context,
-   and a listener's question boosts yes/no answers. Share the transcript with one tap.
-   **Call mode:** put a phone call on speaker; Vispr Flow speaks for you and captions what the other person says.
-7. **Progress:** *understood on the first try today* (auto-spoken and kept, ✓, or the first card picked ÷ all spoken
-   attempts; tiles excluded), a 14-day trend, the learning curve (rolling 20 attempts), speech forms learned, the
-   phrases misunderstood most (with what was heard) and a CSV export for a speech therapist.
-8. It learns from every ✓, card and tile. Say the same thing again later and it shows
-   *"Understood faster than last time: 28% → 82%"*.
+1. Tap **▶ Load demo speaker (Murugan)**. He comes with 15 slurred forms his wife Lakshmi has already confirmed,
+   plus about 10 days of *synthetic* history (see [Demo data](#demo-data)).
+2. Tap the big yellow button and say **"thanni venum"** (*I want water*) slowly, pausing if you like. It waits through
+   pauses and stops 4 s after you finish. Murugan's slurred *"tha nni"* is already learned, so it is **spoken aloud
+   in Tamil** with ✓ / ✗ buttons.
+3. Say something it is less sure of, such as **"saapaadu"** or **"maathirai"**. You get **three big cards**. Pick
+   the right one: it is spoken and learned.
+4. Say the same thing again. The confidence rises; once it crosses 80% it is spoken straight away with
+   *"Understood faster than last time: 62% → 88%"*.
+5. Try **"vali"** (*pain*): the emergency countdown starts, with a giant CANCEL. Then open **Tiles**,
+   **Conversation** and **Progress** from the bottom bar.
 
-## How Vispr Flow understands (keyless)
+## Architecture
 
-1. **Speech → text:** local Whisper (`Xenova/whisper-base`, on the server, offline) or Wispr Flow when a key is set.
-2. **Text → phonetics:** Tamil script, Devanagari and romanised text all map to one lossy phonetic form
-   (`தண்ணி` = `thanni` = `tani`). It deliberately merges what dysarthria blurs: voicing (k/g, t/d, p/b), aspiration,
-   retroflex vs dental, vowel length, doubled letters.
-3. **Phonetics → phrase:** weighted syllable edit distance tuned for dysarthria (dropped endings are cheap,
-   repetitions and fillers are cheap) + Jaro-Winkler. Each phrase is matched against its native text, its English
-   meaning, their single words and sub-phrases, and every slurred variant this speaker has had confirmed.
-4. **Chance correction:** unrelated phrases score ~0.48 similarity by chance, so only similarity above 0.45 counts
-   as evidence, and the confidence softmax runs over the top 8 candidates.
-5. **Context:** routine (meal/medicine time), how often a phrase is used, and whether the listener just asked a question.
-6. **Calibrated confidence → route:** ≥ 0.80 speak it · 0.50–0.80 show 3 cards · < 0.50 retry + tiles.
-   Emergency keywords (வலி / dard / help / மூச்சு / saans / fell …) are flagged in any script, and the emergency
-   phrase (keyword match, or any emergency phrase at ≥ 0.35 confidence) is always card 1.
+```
+  Browser (React PWA, works offline for tiles + SOS)          Server (Node + Express, one container, port 3000)
+ ┌────────────────────────────────────────────┐            ┌──────────────────────────────────────────────────────┐
+ │ Recorder: noise check, never cuts off,      │  16 kHz    │ STT ─┬─ Wispr Flow (key)   ─┐ any failure → local     │
+ │ 4 s end-of-speech, 16 kHz WAV               ├──WAV──────▶│      └─ Whisper (local) ◀─┘                          │
+ │                                             │            │        │ transcript                                 │
+ │ Speak · Cards · Tiles · SOS · Conversation  │            │ Phonetic decoder: transliterate → syllables →      │
+ │ Progress · Setup                            │◀─JSON──────┤   weighted distance → chance correction → context  │
+ │                                             │ candidates │   → contextual bandit → calibrated confidence      │
+ │ TTS: Sarvam (key) or browser speechSynthesis│ + route    │        │  (+ LLM readings fused, when keyed)         │
+ │ IndexedDB cache + offline action queue      │            │ Learning: variants + bandit arms (SQLite /data)    │
+ └────────────────────────────────────────────┘            │ Emergency: Twilio SMS (key) or WhatsApp link       │
+                                                            └──────────────────────────────────────────────────────┘
+```
 
-## Cloud engines (optional keys)
+| Step | Local engine (default, keyless) | Cloud engine (if key set) |
+|---|---|---|
+| Speech → text | Whisper `Xenova/whisper-base` (quantized) in Node via transformers.js; model baked into the image | Wispr Flow REST API with `language`, `context.dictionary_context`, `context.conversation` |
+| Meaning | Phonetic decoder + contextual bandit | LLM (Gemini or OpenAI, strict JSON) **fused** with the phonetic scores |
+| Voice | Browser `speechSynthesis` (ta-IN / hi-IN / en-IN) | Sarvam text-to-speech |
+| Emergency alert | WhatsApp click-to-chat link with location | Twilio SMS |
+| Storage, learning, tiles, progress | SQLite on the server, IndexedDB in the browser | same |
 
-Every step works keyless; a key only *adds* quality, and any cloud failure (timeout, bad key, refusal, invalid
-output) falls back to the local engine for that request. The engine banner always shows what is active.
+**Rule:** the cloud engine only *adds* quality. Every feature works end to end on the local engine, and any cloud
+error (timeout, bad key, refusal, invalid output) falls back to it for that request. The banner always shows what is active.
 
-| Step | Keyless | With a key | Key / settings |
-|---|---|---|---|
-| Speech → text | Whisper (on server) | Wispr Flow REST, with the speaker's languages, names, learned variants and conversation as context | `WISPR_API_KEY` |
-| Meaning | Phonetic decoder + bandit | **Hybrid:** an LLM proposes 3 readings (incl. open-ended sentences like *"tell Karthik to bring my glasses"*), fused with the phonetic scores | `LLM_PROVIDER=gemini\|openai` + `GEMINI_API_KEY` / `OPENAI_API_KEY` |
-| Setup parsing | Rule-based parser | LLM extraction to JSON | same as above |
-| Voice | Browser `speechSynthesis` | Sarvam text-to-speech | `SARVAM_API_KEY` |
+## What makes it technical
 
-**Hybrid fusion:** an LLM reading that matches a phrase scores `0.6·LLM + 0.4·phonetic`; a new free-text sentence
-scores `0.85·LLM` (ungrounded, so penalised). Confirming a free-text sentence saves it as a custom phrase, so next
-time the keyless decoder knows it too. **Medical safety:** anything about pain, medicine, doses, breathing or a body
-part is capped at 0.79, so it is never auto-spoken: the speaker always confirms. Emergency words still trigger
-the emergency flow. The LLM gets the phrase bank, this speaker's 30 most recent confirmed (heard → meant) pairs,
-routine, local time, the last 6 conversation turns and the phonetic top 3, and returns schema-validated JSON
-(Gemini `responseJsonSchema` / OpenAI Responses `json_schema` strict, then zod). Requests to OpenAI use `store: false`.
+- **Phonetic meaning decoder, in-house and keyless.** Tamil script, Devanagari and romanised text all map to one
+  deliberately lossy phonetic form (`தண்ணி` = `thanni` = `tani`). The form merges what dysarthria blurs: voicing,
+  aspiration, retroflex vs dental, vowel length, doubled letters. A syllable edit distance tuned for dysarthria
+  (dropped endings and fillers are cheap) is combined 0.7 / 0.3 with Jaro-Winkler. Each phrase is matched against
+  its native text, its English meaning, their words and sub-phrases, and every slurred form this speaker has
+  confirmed.
+- **Chance-corrected, calibrated confidence.** Unrelated phrases score ~0.48 similarity by chance (measured on the
+  phrase bank), so only similarity above 0.45 counts as evidence. The confidence softmax runs over the top 8
+  candidates. The routes are ≥ 0.80 speak, 0.50–0.80 three cards, and < 0.50 retry + tiles.
+- **Learning from every confirmation.** Confirmed heard forms become the speaker's own variants. A **contextual
+  bandit with safe exploration** (Beta posteriors per phrase × time-of-day × listener-question × similarity) learns
+  how reliable each match is. Card 1 is always the best-known answer; Thompson sampling only orders cards 2–3.
+  Evidence decays ×0.98 per update, so it tracks a speaker whose speech changes during recovery.
+- **Context:** meal and medicine times from the routine, phrase frequency, and the listener's last question (which
+  boosts yes/no and related phrases).
+- **Wispr Flow used properly:** the speaker's languages (never auto-detect), family names, places, learned slurred
+  variants and native phrase texts go in `dictionary_context`. The last 6 conversation turns go in
+  `context.conversation`.
+- **Safety by design.**
+  - Nothing auto-speaks before it has been confirmed at least once. Exploration never changes what gets spoken.
+  - With an LLM, anything about **pain, medicine, doses, breathing or a body part is capped at 0.79**, so the speaker always confirms it.
+  - Emergency words in any script force the emergency phrase to card 1 and start a 5 s cancellable countdown.
+  - After 3 failures in 2 minutes the app suggests resting with tiles.
+- **A recorder that never cuts the speaker off.** It checks noise in the first 500 ms and switches to tap-to-stop in
+  loud rooms. It shows "Still listening…" during pauses and stops only after 4 s of silence, a tap, or 60 s. Silence
+  is trimmed before Whisper and runaway repeats are collapsed (Whisper otherwise loops on long silent tails).
+- **Offline:** a service worker caches the app shell and IndexedDB caches the phrase bank. Tile taps and alerts are
+  queued and synced on reconnect.
+- **Tested:** 96 unit tests (`npm test`), covering the decoder, bandit, fusion and medical cap, the parsers, WAV
+  round trip, the request contracts for every cloud API, progress metrics, and offline alert parity. End-to-end runs in
+  headless Chromium with a fake microphone.
 
-Models, endpoints and timeouts are configurable (see `.env.example`); defaults follow the providers' current docs:
-`gemini-3.8-flash`, `gpt-6-luna`, Sarvam `bulbul:v3`.
-
-## How Vispr Flow learns
-
-Vispr Flow uses **a contextual bandit with safe exploration: the first guess is always the best-known answer;
-exploration happens only among the alternative cards.** It learns online from every confirmation, with no model
-retraining, all server-local. (It is not deep RL.)
+### How it learns (contextual bandit)
 
 | RL term | In Vispr Flow |
 |---|---|
@@ -102,22 +105,10 @@ retraining, all server-local. (It is not deep RL.)
 | Policy | Card 1: highest posterior-mean score `evidence × contextPrior × (0.5 + mean)`. Cards 2–3: Thompson sampling over Beta posteriors (Marsaglia–Tsang Gamma sampler) |
 | Update | Online, right after each feedback event, on the context arm and the phrase's global arm, with 0.98 forgetting |
 
-Confirmed heard forms are also stored as the speaker's own slurred variants (shared with the fixed-weight baseline).
-
-**What it actually gives us** (measured below, not assumed):
-- **Per-context learning:** separate evidence for meal time vs medicine time vs "the listener just asked a question",
-  instead of one global weight per phrase.
-- **Decay:** old evidence fades (×0.98 per update), so the model tracks a speaker whose speech changes during recovery.
-- **Calibrated confidence for speak / pick / retry:** posterior means feed the confidence that decides auto-speak, so
-  nothing auto-speaks before it has been confirmed, and exploration never changes what gets spoken.
-
-It does **not** beat simple fixed weights on first-guess accuracy in our simulation.
-
-### Offline simulation
-
-`npm run simulate:bandit -- --severity mild|severe`: 20 simulated speakers × 300 utterances. Each of the 24 phrases
-has 2–4 habitual slurred forms (dropped endings, swapped consonants; *severe* stacks 2–3 per form), intent follows
-the time of day, and an oracle caregiver gives feedback (✓ / pick a card / tap a tile). First-guess accuracy:
+It is a contextual bandit, not deep RL. **It does not beat simple fixed weights on first-guess accuracy** in our
+simulation. What it gives us is per-context learning, forgetting, and posterior means for the auto-speak decision.
+`npm run simulate:bandit -- --severity mild|severe` runs 20 simulated speakers × 300 utterances (24 phrases with 2–4
+habitual slurred forms each). First-guess accuracy:
 
 | Policy | mild, first 50 | mild, last 50 | severe, first 50 | severe, last 50 |
 |---|---|---|---|---|
@@ -126,12 +117,110 @@ the time of day, and an oracle caregiver gives feedback (✓ / pick a card / tap
 | (c) Thompson sampling on every card | 83.5% | 95.3% | 69.6% | 85.0% |
 | **(d) greedy card 1 + Thompson cards 2–3 (shipped)** | **90.6%** | **96.3%** | **75.8%** | **87.7%** |
 
-How to read it: learning clearly helps (severe: 76% → 88%). Making card 1 greedy removes most of the early cost of
-exploring (severe first 50: 69.6% → 75.8%). Fixed weights are still level or slightly ahead on first-guess accuracy
-(severe last 50: 89.9% vs 87.7%), partly because here the caregiver always reveals the right phrase, so exploration
-has little to discover. Auto-speak precision in the last window is ≥ 99.4% for every learning policy. Raw data,
-including top-3 accuracy and auto-speak rate: `docs/bandit-simulation-*.csv`.
+- **Learning helps:** severe goes from 76% to 88%.
+- **A greedy card 1 removes most of exploration's early cost:** severe first 50 goes from 69.6% to 75.8%.
+- **Fixed weights stay level or slightly ahead**, partly because the simulated caregiver always reveals the right phrase.
+- **Auto-speak precision** is ≥ 99.4% for every learning policy.
+- **Raw data:** `docs/bandit-simulation-*.csv`.
 
-## Credits
+## Using it
 
-_To be filled in as third-party snippets are used._
+1. **Setup (caregiver):** describe the speaker by voice or by typing, e.g. *"His name is Murugan, wife Lakshmi, son
+   Karthik, speaks Tamil and English, lunch at 1, BP tablet at 8."* Fix anything on the big cards and add an
+   emergency contact. Then have the speaker say 10 starter phrases; each becomes a confirmed sample of their voice.
+2. **Speak:** tap once and speak. Use the reply-language toggle (தமிழ் / English / हिंदी) to choose what the listener hears.
+   - **Confident (≥ 80%):** spoken aloud. Tap ✓ within 8 s to teach it.
+   - **Unsure (50–80%):** three cards. Tap one, or say your "yes" when the right one lights up.
+   - **Lost (< 50%):** "say it again" plus tiles. After two misses the caregiver can say or type the meaning, and it is learned.
+3. **Tiles:** a 2×6 grid of the most-used phrases, spoken instantly, with a fixed **SOS** tile.
+4. **Emergency:** a 5 s countdown with a giant CANCEL (cancels are logged as false alarms). Then:
+   - **SMS** when Twilio and a caregiver phone are set;
+   - otherwise the app says plainly that SMS isn't set up, and gives a **WhatsApp** button with the speaker's words,
+     the time and a Google Maps link to the phone's location.
+5. **Conversation (doctor visit):** "Speaker talks" runs the full speak flow. "Reply" transcribes the listener and
+   reads it out slowly, translated into the speaker's language when an AI key is set (shown as heard otherwise).
+   Share the transcript with one tap. **Call mode** captions the other caller on speakerphone.
+6. **Progress:**
+   - *Understood on the first try today*: auto-spoken and kept, ✓, or the first card picked, ÷ all spoken attempts (tiles excluded).
+   - A 14-day trend and the learning curve (rolling 20 attempts).
+   - Speech forms learned, and the phrases most often misunderstood (with what was heard).
+   - CSV export for a speech therapist.
+7. **Offline:** the banner says *"Offline — tiles and SOS still work"*, and it does.
+
+`/dev/stt` is a diagnostic page that shows the raw transcription, the engine used and the latency.
+
+### Using a phone
+
+Browsers only allow the microphone on `https://` or `localhost`. To use a phone on your network:
+
+- **Android Chrome, local network only:** open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add
+  `http://<your-computer's-IP>:3000`, and relaunch.
+- **Any phone:** put the container behind HTTPS, either by deploying the same Docker image to an HTTPS host or by
+  using an HTTPS tunnel of your choice. A tunnel sends the audio through a third party, so use it only if that is
+  acceptable for the speaker.
+
+## Optional keys
+
+Copy `.env.example` to `.env`. Every variable is optional; leave one out and that step uses the local engine.
+
+| Variable | Upgrades | Default when unset |
+|---|---|---|
+| `WISPR_API_KEY` | Speech → text via Wispr Flow (with speaker context) | local Whisper |
+| `LLM_PROVIDER` = `gemini` \| `openai`, plus `GEMINI_API_KEY` / `OPENAI_API_KEY` | Hybrid decoder (open-ended sentences, fused with phonetics), LLM setup parsing, listener translation | phonetic decoder, rule-based setup parser, no translation |
+| `SARVAM_API_KEY` | Natural Indian-language voice (Sarvam) | browser voice |
+| `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` (or `TWILIO_API_KEY` + `TWILIO_API_SECRET`) + `TWILIO_FROM` or `TWILIO_MESSAGING_SERVICE_SID` | Emergency SMS to the caregiver | WhatsApp link |
+| `GEMINI_MODEL`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT`, `SARVAM_TTS_MODEL`, `SARVAM_SPEAKER`, `SARVAM_PACE`, `*_TIMEOUT_MS`, `*_API_URL` | Tuning; defaults follow each provider's current docs (`gemini-3.8-flash`, `gpt-6-luna`, `bulbul:v3`) | see `.env.example` |
+| `APP_TIMEZONE`, `DEFAULT_COUNTRY_CODE` | Time-of-day context when the browser doesn't send it; phone-number normalisation | `Asia/Kolkata`, `91` |
+
+Requests to OpenAI set `store: false`.
+
+## Demo data
+
+**Load demo speaker** creates *Murugan* (Tamil + English, wife Lakshmi, son Karthik, lunch 13:00, BP tablet 08:00)
+with 15 confirmed slurred forms. It also creates about 10 days of **synthetic history** (~100 spoken attempts, first-try
+success rising from ~35% to ~75%) so the Progress screen has a trend to show. The synthetic rows are tagged
+`engine_stt = 'demo-history'` and generated with a fixed seed (`server/src/seed.ts`). They are not real usage. Real
+attempts you make are added on top.
+
+## Development
+
+```bash
+npm install          # Node 20 (as in the Dockerfile)
+npm run dev          # server :3000 + Vite :5173
+npm test             # 96 unit tests
+npm run simulate:bandit -- --severity severe
+```
+
+```
+client/   React + Vite + Tailwind PWA (screens/, components/, audio/recorder.ts, audio/tts.ts, offline.ts, public/sw.js)
+server/   Express + TypeScript
+  src/decoder/   transliterate, syllables, distance, context, phonetic (scorer), llm, fuse
+  src/bandit/    rng (Gamma/Beta samplers), context keys, thompson, update, stores
+  src/stt/       local-whisper, wispr-flow, postprocess · src/tts/sarvam.ts · src/emergency.ts · src/progress.ts
+  scripts/       fetch-model (Docker build), simulate-bandit
+docs/     bandit simulation CSVs, demo video script, pitch deck
+```
+
+## Credits & licenses
+
+Vispr Flow's own code is in this repository. No third-party code snippets were copied in. The algorithms below are
+implemented from their published descriptions.
+
+| Component | Use | License |
+|---|---|---|
+| [Transformers.js](https://github.com/huggingface/transformers.js) `@huggingface/transformers` 3.8 | Runs Whisper in Node | Apache-2.0 |
+| [Xenova/whisper-base](https://huggingface.co/Xenova/whisper-base) (ONNX port of OpenAI Whisper base) | Local speech-to-text model | Apache-2.0 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) `onnxruntime-node` 1.21 | Model inference | MIT |
+| Express 4, better-sqlite3 11, multer 2, zod 3 | Server, storage, uploads, validation | MIT |
+| React 19, Vite 6, Tailwind CSS 4 | Client | MIT |
+| TypeScript 5, Vitest 3, tsx, concurrently | Tooling | Apache-2.0 / MIT |
+| Marsaglia & Tsang (2000), *A simple method for generating gamma variables* | Beta sampling for Thompson sampling | algorithm |
+| Jaro–Winkler similarity; Thompson (1933) sampling | Decoder / bandit | algorithms |
+| mulberry32 PRNG (Tommy Ettinger) | Seeded, reproducible tests and simulation | public domain |
+| Default chart colour `#338ced` from the dataviz reference palette | Progress charts | — |
+
+Cloud services, used only when you add their keys: [Wispr Flow API](https://api-docs.wisprflow.ai/),
+[Gemini API](https://ai.google.dev/gemini-api/docs), [OpenAI API](https://platform.openai.com/docs),
+[Sarvam AI](https://docs.sarvam.ai/), [Twilio](https://www.twilio.com/docs/messaging). Emergency links use
+[WhatsApp click-to-chat](https://faq.whatsapp.com/5913398998672934) and
+[Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started).
