@@ -10,7 +10,7 @@ with **no API keys**. Cloud services are optional upgrades that fall back to the
 | | |
 |---|---|
 | Code | Server 4,700 lines (51 files) · client 4,805 lines (43 files) · tests 1,189 lines |
-| Tests | 173 unit tests in 19 files, all passing, plus headless-browser end-to-end suites |
+| Tests | 347 unit tests (304 server, 43 client) and 12 Playwright browser tests incl. accessibility, all passing in CI (173 at the end of the first build phase) |
 | Image | One container, port 3000, ~1.8 GB (speech model and voices built in) |
 | First build | ~8 min (downloads models once); later start-ups take seconds and work offline |
 
