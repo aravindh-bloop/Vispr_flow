@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { requireAdmin } from '../http/admin.js';
 import { limits } from '../http/security.js';
 import { audioUpload } from '../http/upload.js';
+import { sendAudioError } from '../http/stt-errors.js';
+import type { PhraseRecord } from '../decoder/types.js';
 import { body, Id, IdParam, OptId, OptLang, params, ProfileLang, query, text } from '../http/validate.js';
 import { applyReward } from '../bandit/update.js';
 import { GLOBAL_KEY } from '../bandit/context.js';
@@ -344,6 +346,30 @@ profileRouter.delete('/profile/:id', requireAdmin, (req, res) => {
  * POST /api/phrases/:id/record (multipart `audio`) — setup's starter recording:
  * the speaker says the phrase; the transcript becomes a confirmed variant (and bandit evidence).
  */
+/**
+ * Guard for teaching: if the recording is word for word a *different* saved phrase (or a form already confirmed
+ * for it), it must not be taught as this one. Returns that other phrase's meaning.
+ */
+function soundsLikeOtherPhrase(
+  heard: string,
+  all: PhraseRecord[],
+  phraseId: number,
+  profileId: number,
+  spokenLang?: string,
+): string | undefined {
+  if (!toPhonetic(heard)) return undefined;
+  const others = all.filter((p) => p.id !== phraseId);
+  const exact = decode({
+    heardText: heard,
+    phrases: others,
+    ctx: { localMinutes: 0, routine: [] },
+    profileId,
+    policy: 'none',
+    spokenLang,
+  }).candidates.find((c) => ['native', 'meaning', 'variant'].includes(c.match.kind) && c.match.rawSimilarity >= 0.95);
+  return exact ? others.find((p) => p.id === exact.phraseId)?.meaningEn : undefined;
+}
+
 profileRouter.post('/phrases/:id/record', limits.record, audioUpload, async (req, res, next) => {
   const pr = params(IdParam, req, res);
   const b = pr && body(RecordBody, req, res);
@@ -357,22 +383,7 @@ profileRouter.post('/phrases/:id/record', limits.record, audioUpload, async (req
     const all = repo.listPhrases(row.profile_id);
     const phrase = all.find((p) => p.id === phraseId);
     if (!phrase) return res.status(400).json({ ok: false, error: 'unknown_phrase' });
-    // Guard: if the recording is word for word a *different* saved phrase (or a form already confirmed for it),
-    // don't teach it as this one.
-    const others = all.filter((p) => p.id !== phraseId);
-    const clash = toPhonetic(stt.text)
-      ? decode({
-          heardText: stt.text,
-          phrases: others,
-          ctx: { localMinutes: 0, routine: [] },
-          profileId: row.profile_id,
-          policy: 'none',
-          spokenLang: lang?.[0],
-        }).candidates.find(
-          (c) => (c.match.kind === 'native' || c.match.kind === 'meaning' || c.match.kind === 'variant') && c.match.rawSimilarity >= 0.95,
-        )
-      : undefined;
-    const soundsLike = clash ? others.find((p) => p.id === clash.phraseId)?.meaningEn : undefined;
+    const soundsLike = soundsLikeOtherPhrase(stt.text, all, phraseId, row.profile_id, lang?.[0]);
     const learned = Boolean(toPhonetic(stt.text)) && !soundsLike;
     if (learned) {
       learnVariant(repo, phrase, stt.text, 'setup');
@@ -381,9 +392,7 @@ profileRouter.post('/phrases/:id/record', limits.record, audioUpload, async (req
     log.info('starter_recorded', { phraseId, heard: stt.text, engine: stt.engine, ms: stt.ms, learned, soundsLike });
     res.json({ ok: true, heardText: stt.text, engine: stt.engine, learned, soundsLike: soundsLike ?? null });
   } catch (err) {
-    if (err instanceof WavError) return res.status(400).json({ ok: false, error: 'bad_audio', detail: err.message });
-    if (err instanceof SttError) return res.status(503).json({ ok: false, error: err.code, detail: err.message });
-    next(err);
+    if (!sendAudioError(err, res)) next(err);
   }
 });
 

@@ -1,15 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { audioUpload } from '../http/upload.js';
+import { sendAudioError } from '../http/stt-errors.js';
 import { body, OptId, OptSessionId } from '../http/validate.js';
 import { limits } from '../http/security.js';
 import { log } from '../log.js';
 import { metrics } from '../metrics.js';
 import { englishLoanwords } from '../stt/language.js';
-import { WavError } from '../audio/wav.js';
 import { buildSttContext } from '../stt/context.js';
 import { transcribe } from '../stt/index.js';
-import { SttError } from '../stt/types.js';
 
 const TranscribeBody = z.object({
   profileId: OptId,
@@ -34,6 +33,18 @@ export const transcribeRouter = Router();
  * lang=auto: detect the spoken language (ta/hi/en) per utterance; the reply includes `detected` {lang, prob, mixed}.
  * With Wispr Flow the speaker's languages (e.g. ta,en) are sent and Flow handles code-mixing itself.
  */
+/** lang=auto → detect and decode in the detected language; otherwise decode in lang[0], detecting only if asked. */
+function sttContextFor(
+  profileId: number | undefined,
+  sessionId: string | undefined,
+  lang: string[] | undefined,
+  detectFlag: string | undefined,
+) {
+  const auto = lang?.[0] === 'auto';
+  const detect = auto || detectFlag === '1' || detectFlag === 'true';
+  return { ...buildSttContext(profileId, sessionId, auto ? undefined : lang), detect, forceLang: auto ? undefined : lang?.[0] };
+}
+
 transcribeRouter.post('/transcribe', limits.transcribe, audioUpload, async (req, res, next) => {
   if (!req.file) return res.status(400).json({ ok: false, error: 'missing_audio', detail: 'multipart field "audio" (WAV) is required' });
   const b = body(TranscribeBody, req, res);
@@ -44,9 +55,7 @@ transcribeRouter.post('/transcribe', limits.transcribe, audioUpload, async (req,
   try {
     // lang=auto: detect and decode in the detected language. lang=ta&detect=1: decode in Tamil, report detection.
     const auto = lang?.[0] === 'auto';
-    const detect = auto || b.detect === '1' || b.detect === 'true';
-    const ctx = { ...buildSttContext(profileId, sessionId, auto ? undefined : lang), detect, forceLang: auto ? undefined : lang?.[0] };
-    const r = await transcribe(new Uint8Array(req.file.buffer), ctx);
+    const r = await transcribe(new Uint8Array(req.file.buffer), sttContextFor(profileId, sessionId, lang, b.detect));
     if (b.recordMs !== undefined) metrics.stageSeconds.observe({ stage: 'record', engine: 'browser' }, b.recordMs / 1000);
     log.info('utterance_stages', {
       recordMs: b.recordMs,
@@ -60,11 +69,6 @@ transcribeRouter.post('/transcribe', limits.transcribe, audioUpload, async (req,
     const display = decodedTamil ? englishLoanwords(r.text) : r.text;
     res.json({ ok: true, text: display, rawText: r.text, engine: r.engine, ms: r.ms, fellBack: r.fellBack, detected: r.detected ?? null });
   } catch (err) {
-    if (err instanceof WavError) return res.status(400).json({ ok: false, error: 'bad_audio', detail: err.message });
-    if (err instanceof SttError) {
-      const status = err.code === 'timeout' ? 504 : 503;
-      return res.status(status).json({ ok: false, error: err.code, detail: err.message, engine: err.engine });
-    }
-    next(err);
+    if (!sendAudioError(err, res)) next(err);
   }
 });

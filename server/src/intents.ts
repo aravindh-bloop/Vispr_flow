@@ -183,20 +183,62 @@ const hit = (w: string, k: string) => w === k || ((NON_ASCII.test(k) ? k.length 
 /** Short utterances only: a long sentence is the speaker's own words (said as heard, or AI-repaired). */
 export const MAX_INTENT_WORDS = 6;
 
-/** The one everyday intent in a short utterance, or null (none, or two different intents = ambiguous). */
-/** Hardcoded on request: "water cold me" (water + cold, any order) → one proper sentence. */
-const COLD_WATER: Intent = {
-  id: 'cold-water',
-  keys: [],
-  say: { en: 'Please give me cold water.', ta: 'தயவுசெய்து குளிர்ந்த தண்ணி கொடுங்க.', hi: 'कृपया मुझे ठंडा पानी दीजिए।' },
+/**
+ * Temperature + a drink or food ("water cold me", "hot coffee", "சூடு சாப்பாடு") is one request, not two needs:
+ * "Please give me cold water." Hindi adjectives agree with the noun's gender.
+ */
+type Temp = 'cold' | 'hot';
+type Item = 'water' | 'coffee' | 'tea' | 'milk' | 'juice' | 'food';
+const TEMP_OF_INTENT: Record<string, Temp> = { cold: 'cold', hot: 'hot' };
+const ITEM_WORDS: Record<RepairLang, Record<Item, string>> = {
+  en: { water: 'water', coffee: 'coffee', tea: 'tea', milk: 'milk', juice: 'juice', food: 'food' },
+  ta: { water: 'தண்ணி', coffee: 'காபி', tea: 'டீ', milk: 'பால்', juice: 'ஜூஸ்', food: 'சாப்பாடு' },
+  hi: { water: 'पानी', coffee: 'कॉफ़ी', tea: 'चाय', milk: 'दूध', juice: 'जूस', food: 'खाना' },
 };
-const isColdWater = (w: string[]) => w.includes('water') && w.includes('cold');
+const HI_FEMININE = new Set<Item>(['coffee', 'tea']);
+const TEMP_WORDS: Record<Exclude<RepairLang, 'hi'>, Record<Temp, string>> = {
+  en: { cold: 'cold', hot: 'hot' },
+  ta: { cold: 'குளிர்ந்த', hot: 'சூடான' },
+};
 
+export function temperatureRequest(temp: Temp, item: Item, lang: RepairLang): string {
+  const noun = ITEM_WORDS[lang][item];
+  if (lang === 'hi') {
+    const adj = temp === 'cold' ? (HI_FEMININE.has(item) ? 'ठंडी' : 'ठंडा') : 'गरम';
+    return `कृपया मुझे ${adj} ${noun} दीजिए।`;
+  }
+  const adj = TEMP_WORDS[lang][temp];
+  return lang === 'en' ? `Please give me ${adj} ${noun}.` : `தயவுசெய்து ${adj} ${noun} கொடுங்க.`;
+}
+
+/** The item for an intent: water, food, or the specific drink named (tea intent covers all drinks). */
+function itemOf(intent: Intent, w: string[]): Item | undefined {
+  if (intent.id === 'water') return 'water';
+  if (intent.id === 'food' || intent.id === 'hungry') return 'food';
+  if (intent.id === 'tea') return (w.map((x) => DRINK_WORDS[x]).find(Boolean) as Item | undefined) ?? 'tea';
+  return undefined;
+}
+
+/** Two intents that are really one: a temperature word qualifying a drink or food. */
+function temperatureCompound(found: Intent[], w: string[]): { intent: Intent; sentence: (lang: RepairLang) => string } | null {
+  if (found.length !== 2) return null;
+  const tempIntent = found.find((i) => TEMP_OF_INTENT[i.id]);
+  const other = found.find((i) => i !== tempIntent);
+  if (!tempIntent || !other) return null;
+  const item = itemOf(other, w);
+  if (!item) return null;
+  const temp = TEMP_OF_INTENT[tempIntent.id];
+  const intent: Intent = { id: `${temp}-${item}`, keys: [], say: { en: '', ta: '', hi: '' } };
+  return { intent, sentence: (lang) => temperatureRequest(temp, item, lang) };
+}
+
+/** The one everyday intent in a short utterance, or null (none, or two different intents = ambiguous). */
 export function matchIntent(heard: string): { intent: Intent; sentence: (lang: RepairLang) => string } | null {
   const w = words(heard);
   if (!w.length || w.length > MAX_INTENT_WORDS) return null;
-  if (isColdWater(w)) return { intent: COLD_WATER, sentence: (lang) => COLD_WATER.say[lang] };
   const found = INTENTS.filter((i) => w.some((x) => i.keys.some((k) => hit(x, k))));
+  const compound = temperatureCompound(found, w);
+  if (compound) return compound;
   // "family" keys include "call": prefer the more specific doctor intent when both match ("call doctor").
   const specific = found.length > 1 && found.some((i) => i.id === 'doctor') ? found.filter((i) => i.id !== 'family') : found;
   if (specific.length !== 1) return null;

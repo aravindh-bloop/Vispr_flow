@@ -111,19 +111,26 @@ type OpenAiResponse = {
   output?: { type?: string; content?: { type?: string; text?: string; refusal?: string }[] }[];
 };
 
+/** Text of the first message's output_text parts, or a refusal. */
+function openAiMessage(body: OpenAiResponse): { text: string } | { error: string } {
+  const message = body.output?.find((o) => o.type === 'message');
+  const content = message?.content ?? [];
+  const refusal = content.find((c) => c.type === 'refusal');
+  if (refusal) return { error: `refusal: ${refusal.refusal ?? ''}` };
+  const text = content
+    .filter((c) => c.type === 'output_text')
+    .map((c) => c.text ?? '')
+    .join('');
+  return text ? { text } : { error: 'no output_text' };
+}
+
 export function parseOpenAi(body: OpenAiResponse): { text: string } | { error: string } {
   if (body.error?.message) return { error: body.error.message };
-  if (body.status && body.status !== 'completed')
-    return { error: `status ${body.status}${body.incomplete_details?.reason ? ` (${body.incomplete_details.reason})` : ''}` };
-  const message = body.output?.find((o) => o.type === 'message');
-  const refusal = message?.content?.find((c) => c.type === 'refusal');
-  if (refusal) return { error: `refusal: ${refusal.refusal ?? ''}` };
-  const text =
-    message?.content
-      ?.filter((c) => c.type === 'output_text')
-      .map((c) => c.text ?? '')
-      .join('') ?? '';
-  return text ? { text } : { error: 'no output_text' };
+  if (body.status && body.status !== 'completed') {
+    const why = body.incomplete_details?.reason;
+    return { error: `status ${body.status}${why ? ` (${why})` : ''}` };
+  }
+  return openAiMessage(body);
 }
 
 /** The AI decoder failed on a request: the phonetic decoder answers (logged, counted, shown in the banner). */
@@ -132,49 +139,47 @@ function decoderFellBack(reason: string, code: string): void {
   noteFallback('decoder', 'hybrid', 'phonetic', reason);
 }
 
+/** Metrics label for an HTTP failure. */
+export function httpFailureCode(status: number): string {
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 429) return 'rate_limited';
+  return status >= 500 ? 'upstream' : 'bad_request';
+}
+
+/** Reason and metrics label for a thrown error (timeout, bad JSON, network). */
+function thrownFailure(err: unknown, timeoutMs: number): { reason: string; code: string } {
+  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'))
+    return { reason: `timeout after ${timeoutMs} ms`, code: 'timeout' };
+  if (err instanceof SyntaxError) return { reason: `malformed JSON: ${err.message}`, code: 'malformed' };
+  return { reason: String(err), code: 'network' };
+}
+
 /** JSON from the active provider, or null. Logs provider, model, latency and any failure reason. */
 export async function generateJson(req: JsonRequest, provider: ProviderConfig | null = activeProvider()): Promise<unknown | null> {
   if (!provider) return null;
   const started = Date.now();
   const { url, init } = provider.provider === 'gemini' ? geminiRequest(provider, req) : openaiRequest(provider, req);
   const meta = { provider: provider.provider, model: provider.model, task: req.name };
+  const fail = (reason: string, code: string, extra: Record<string, unknown> = {}) => {
+    log.warn('llm_failed', { ...meta, ms: Date.now() - started, ...extra, reason });
+    decoderFellBack(reason, code);
+    return null;
+  };
   try {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(provider.timeoutMs) });
     const body = (await res.json().catch(() => ({}))) as GeminiResponse & OpenAiResponse;
     if (!res.ok) {
       const detail = (body as { error?: { message?: string } }).error?.message ?? `HTTP ${res.status}`;
-      log.warn('llm_failed', { ...meta, ms: Date.now() - started, status: res.status, reason: detail });
-      decoderFellBack(
-        `HTTP ${res.status}: ${detail}`,
-        res.status === 401 || res.status === 403
-          ? 'auth'
-          : res.status === 429
-            ? 'rate_limited'
-            : res.status >= 500
-              ? 'upstream'
-              : 'bad_request',
-      );
-      return null;
+      return fail(`HTTP ${res.status}: ${detail}`, httpFailureCode(res.status), { status: res.status });
     }
     const parsed = provider.provider === 'gemini' ? parseGemini(body) : parseOpenAi(body);
-    if ('error' in parsed) {
-      log.warn('llm_failed', { ...meta, ms: Date.now() - started, reason: parsed.error });
-      decoderFellBack(parsed.error, 'malformed');
-      return null;
-    }
+    if ('error' in parsed) return fail(parsed.error, 'malformed');
     const json = JSON.parse(parsed.text) as unknown;
     log.info('llm', { ...meta, ms: Date.now() - started });
     noteRecovered('decoder');
     return json;
   } catch (err) {
-    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    const reason = timedOut
-      ? `timeout after ${provider.timeoutMs} ms`
-      : err instanceof SyntaxError
-        ? `malformed JSON: ${err.message}`
-        : String(err);
-    log.warn('llm_failed', { ...meta, ms: Date.now() - started, reason });
-    decoderFellBack(reason, timedOut ? 'timeout' : err instanceof SyntaxError ? 'malformed' : 'network');
-    return null;
+    const f = thrownFailure(err, provider.timeoutMs);
+    return fail(f.reason, f.code);
   }
 }

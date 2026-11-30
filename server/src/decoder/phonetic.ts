@@ -179,50 +179,36 @@ export function routeFor(confidence: number): Route {
  * what was heard, applies context priors (time, routine, listener's question), calibrates confidence, checks
  * emergency keywords, and ranks cards — card 1 greedy (posterior mean), cards 2–3 Thompson-sampled.
  */
-export function decode(input: DecodeInput): DecodeResult {
-  const started = performance.now();
-  const policy: DecodePolicy = input.policy ?? (input.arms ? 'bandit' : 'none');
-  if (policy === 'bandit' && !input.arms) throw new Error('bandit policy needs an ArmStore');
-  const rng = input.rng ?? defaultRng;
+type Scored = { phrase: PhraseRecord } & ReturnType<typeof bestMatch>;
+type Pooled = Scored & {
+  evidence: number;
+  prior: ReturnType<typeof contextPrior>;
+  contextKey: string;
+  posterior: ReturnType<typeof posterior> | null;
+  meanScore: number;
+};
+type WithConf = Pooled & { confidence: number };
+type Ranked = WithConf & { theta: number | null };
 
-  const heardPhonetic = toPhonetic(input.heardText);
-  const heard = makeForm(heardPhonetic);
-  const keyword = heardPhonetic ? emergencyKeyword(heardPhonetic) : undefined;
-  const done = (r: Omit<DecodeResult, 'ms' | 'heardPhonetic'>): DecodeResult => ({
-    ...r,
-    heardPhonetic,
-    ms: performance.now() - started,
-  });
-  if (!heard.compact || input.phrases.length === 0) {
-    return done({
-      candidates: [],
-      pool: [],
-      route: 'retry',
-      topConfidence: 0,
-      emergency: Boolean(keyword),
-      emergencyReason: keyword && `keyword "${keyword}"`,
-      explored: false,
-    });
-  }
+/** True when a phrase contains the emergency keyword in any of its texts (Tamil, Hindi, English). */
+function containsKeyword(p: PhraseRecord, keyword: string | undefined): boolean {
+  if (!keyword) return false;
+  const t = textsFor(p);
+  return [p.textNative, p.meaningEn, t.ta, t.hi].some((x) => typeof x === 'string' && x !== '' && formOf(x).compact.includes(keyword));
+}
 
-  // 1–3. similarity → evidence, context prior; the bandit pool is the top-K by similarity.
+/** 1–3. Similarity → evidence and context prior; the pool is the top-K by similarity plus any emergency phrase. */
+function buildPool(input: DecodeInput, heard: ReturnType<typeof makeForm>, keyword: string | undefined, policy: DecodePolicy): Pooled[] {
   const prefix = contextPrefix(input.ctx);
-  // A phrase "contains" the emergency keyword in any of its texts (Tamil, Hindi, English).
-  const keywordHit = (p: PhraseRecord) => {
-    if (!keyword) return false;
-    const t = textsFor(p);
-    return [p.textNative, p.meaningEn, t.ta, t.hi].some((x) => typeof x === 'string' && x !== '' && formOf(x).compact.includes(keyword));
-  };
-  const scored = input.phrases
+  const scored: Scored[] = input.phrases
     .map((phrase) => ({ phrase, ...bestMatch(heard, phrase, input.spokenLang) }))
     .sort((a, b) => b.similarity - a.similarity);
-  const top = scored.slice(0, BANDIT.TOP_K);
   // The emergency phrase must be a candidate even when it didn't sound closest.
   const keywordExtra = scored
     .slice(BANDIT.TOP_K)
-    .filter((c) => keywordHit(c.phrase))
+    .filter((c) => containsKeyword(c.phrase, keyword))
     .slice(0, 2);
-  const pool = [...top, ...keywordExtra].map((c) => {
+  return [...scored.slice(0, BANDIT.TOP_K), ...keywordExtra].map((c) => {
     const evidence = evidenceOf(c.similarity);
     const prior = contextPrior(c.phrase, input.ctx);
     const contextKey = `${prefix}|${simBucket(c.similarity)}`;
@@ -230,25 +216,29 @@ export function decode(input: DecodeInput): DecodeResult {
     const factor = post ? 0.5 + post.mean : policy === 'fixed' ? c.phrase.weight : 1;
     return { ...c, evidence, prior, contextKey, posterior: post, meanScore: evidence * prior.multiplier * factor };
   });
+}
 
-  // 4–5. calibrated confidence from posterior means only (deterministic).
+/** 4. Calibrated confidence from posterior means only (deterministic): softmax × evidence × reliability. */
+function calibrate(pool: Pooled[]): WithConf[] {
   const maxScore = Math.max(...pool.map((c) => c.meanScore));
   const exps = pool.map((c) => Math.exp((c.meanScore - maxScore) / DECODER.SOFTMAX_T));
   const z = exps.reduce((a, b) => a + b, 0);
-  const withConf = pool.map((c, i) => {
+  return pool.map((c, i) => {
     const reliability = c.posterior ? 0.6 + 0.4 * c.posterior.mean : 1;
     return { ...c, confidence: (exps[i] / z) * c.evidence * reliability };
   });
-  const byConfidence = [...withConf].sort((a, b) => b.confidence - a.confidence);
-  const topConfidence = byConfidence[0].confidence;
-  const route = routeFor(topConfidence);
+}
 
-  // 5. ranking.
-  type Ranked = (typeof withConf)[number] & { theta: number | null };
+/**
+ * 5. Card order. Card 1 is the best-known answer (posterior mean); with 'alternatives' exploration cards 2–3 are
+ * Thompson-sampled, with 'full' every card is (except when auto-speaking).
+ */
+function rank(input: DecodeInput, withConf: WithConf[], byConfidence: WithConf[], route: Route, policy: DecodePolicy, rng: Rng) {
   const exploration: Exploration = policy === 'bandit' ? (input.exploration ?? 'alternatives') : 'none';
-  // Best-known answer: highest posterior-mean score (when we auto-speak, exactly the most confident phrase).
   const bestKnown = route === 'speak' ? byConfidence[0] : [...withConf].sort((a, b) => b.meanScore - a.meanScore)[0];
-  const sampled = (cs: typeof withConf): Ranked[] => {
+  const byMean = (cs: WithConf[]): Ranked[] => cs.map((c) => ({ ...c, theta: c.posterior?.mean ?? null }));
+  const sampled = (cs: WithConf[]): Ranked[] => {
+    if (!input.arms) return byMean(cs);
     // Thompson score uses evidence as its similarity term.
     const inputs = cs.map((c) => ({
       ...c,
@@ -258,47 +248,48 @@ export function decode(input: DecodeInput): DecodeResult {
       prior: c.prior.multiplier,
       priorInfo: c.prior,
     }));
-    if (!input.arms) return byMean(cs);
     return thompsonRank(input.arms, input.profileId, inputs, rng).map((c) => ({ ...c, similarity: c.rawSimilarity, prior: c.priorInfo }));
   };
-  const byMean = (cs: typeof withConf): Ranked[] => cs.map((c) => ({ ...c, theta: c.posterior?.mean ?? null }));
-
+  const rest = byConfidence.filter((c) => c !== bestKnown);
   let ordered: Ranked[];
-  if (exploration === 'full' && route !== 'speak') {
-    ordered = sampled(withConf);
-  } else if (exploration === 'alternatives') {
-    // Card 1 never explores; cards 2–3 are Thompson-sampled from the rest of the pool.
-    ordered = [...byMean([bestKnown]), ...sampled(withConf.filter((c) => c !== bestKnown))];
-  } else {
-    ordered = byMean(route === 'speak' ? byConfidence : [bestKnown, ...byConfidence.filter((c) => c !== bestKnown)]);
-  }
-  const meanOrder = [bestKnown, ...byConfidence.filter((c) => c !== bestKnown)]
-    .slice(0, DECODER.TOP_N)
-    .map((c) => c.phrase.id)
-    .join();
-  const explored =
-    ordered
+  if (exploration === 'full' && route !== 'speak') ordered = sampled(withConf);
+  else if (exploration === 'alternatives') ordered = [...byMean([bestKnown]), ...sampled(withConf.filter((c) => c !== bestKnown))];
+  else ordered = byMean(route === 'speak' ? byConfidence : [bestKnown, ...rest]);
+  const ids = (cs: { phrase: PhraseRecord }[]) =>
+    cs
       .slice(0, DECODER.TOP_N)
       .map((c) => c.phrase.id)
-      .join() !== meanOrder;
+      .join();
+  return { ordered, explored: ids(ordered) !== ids([bestKnown, ...rest]) };
+}
 
-  // 7. Emergency override: the emergency phrase goes to card 1, above everything else.
-  //    Keyword → the phrase containing that keyword (வலி → "I am in pain"), preferring is_emergency phrases;
-  //    otherwise the most confident is_emergency phrase at ≥ 0.35.
-  const containsKeyword = (c: Ranked) => keywordHit(c.phrase);
+/**
+ * 7. Emergency override: the emergency phrase goes to card 1. Keyword → the phrase containing it (வலி → "I am in
+ * pain"), preferring is_emergency phrases; otherwise the most confident is_emergency phrase at ≥ 0.35.
+ */
+function emergencyFirst(ordered: Ranked[], keyword: string | undefined) {
   const byConf = (a: Ranked, b: Ranked) => b.confidence - a.confidence;
+  const hit = (c: Ranked) => containsKeyword(c.phrase, keyword);
   const forced =
-    ordered.filter((c) => containsKeyword(c) && c.phrase.isEmergency).sort(byConf)[0] ??
-    ordered.filter((c) => containsKeyword(c)).sort(byConf)[0] ??
+    ordered.filter((c) => hit(c) && c.phrase.isEmergency).sort(byConf)[0] ??
+    ordered.filter(hit).sort(byConf)[0] ??
     ordered.filter((c) => c.phrase.isEmergency && c.confidence >= DECODER.EMERGENCY_PHRASE_MIN_CONF).sort(byConf)[0];
-  let finalRoute = route;
-  if (forced && ordered[0] !== forced) {
-    ordered = [forced, ...ordered.filter((c) => c !== forced)];
-    // Never auto-speak a phrase other than the one whose confidence earned the speak route.
-    if (finalRoute === 'speak' && forced.phrase.id !== byConfidence[0].phrase.id) finalRoute = 'pick';
-  }
+  return { forced, ordered: forced && ordered[0] !== forced ? [forced, ...ordered.filter((c) => c !== forced)] : ordered };
+}
 
-  const candidates: Candidate[] = ordered.slice(0, DECODER.TOP_N).map((c, i) => ({
+/** Never auto-speak a phrase other than the one whose confidence earned the speak route. */
+function afterOverride(route: Route, moved: boolean, forced: Ranked | undefined, mostConfident: WithConf): Route {
+  return moved && route === 'speak' && forced?.phrase.id !== mostConfident.phrase.id ? 'pick' : route;
+}
+
+/** "phrase …" when an is_emergency phrase was forced to card 1 with enough confidence. */
+function emergencyPhraseReason(forced: Ranked | undefined): string | undefined {
+  if (!forced?.phrase.isEmergency || forced.confidence < DECODER.EMERGENCY_PHRASE_MIN_CONF) return undefined;
+  return `phrase "${forced.phrase.meaningEn}"`;
+}
+
+function toCandidate(c: Ranked, i: number): Candidate {
+  return {
     phraseId: c.phrase.id,
     text: c.phrase.textNative ?? c.phrase.meaningEn,
     meaningEn: c.phrase.meaningEn,
@@ -313,19 +304,50 @@ export function decode(input: DecodeInput): DecodeResult {
     posterior: c.posterior,
     theta: c.theta,
     rank: i + 1,
-  }));
+  };
+}
 
-  const emergencyPhrase = forced?.phrase.isEmergency && forced.confidence >= DECODER.EMERGENCY_PHRASE_MIN_CONF ? forced : undefined;
-  const emergencyReason = keyword ? `keyword "${keyword}"` : emergencyPhrase ? `phrase "${emergencyPhrase.phrase.meaningEn}"` : undefined;
-  const poolOut = withConf.map((c) => ({ phraseId: c.phrase.id, confidence: round(c.confidence), contextKey: c.contextKey }));
+/**
+ * The keyless phonetic decoder: scores every phrase (native text, English meaning, learned speech forms) against
+ * what was heard, applies context priors (time, routine, listener's question), calibrates confidence, checks
+ * emergency keywords, and ranks cards — card 1 greedy (posterior mean), cards 2–3 Thompson-sampled.
+ */
+export function decode(input: DecodeInput): DecodeResult {
+  const started = performance.now();
+  const policy: DecodePolicy = input.policy ?? (input.arms ? 'bandit' : 'none');
+  if (policy === 'bandit' && !input.arms) throw new Error('bandit policy needs an ArmStore');
+  const heardPhonetic = toPhonetic(input.heardText);
+  const heard = makeForm(heardPhonetic);
+  const keyword = heardPhonetic ? emergencyKeyword(heardPhonetic) : undefined;
+  const done = (r: Omit<DecodeResult, 'ms' | 'heardPhonetic'>): DecodeResult => ({ ...r, heardPhonetic, ms: performance.now() - started });
+  const keywordReason = keyword ? `keyword "${keyword}"` : undefined;
+  if (!heard.compact || input.phrases.length === 0) {
+    return done({
+      candidates: [],
+      pool: [],
+      route: 'retry',
+      topConfidence: 0,
+      emergency: Boolean(keyword),
+      emergencyReason: keywordReason,
+      explored: false,
+    });
+  }
+
+  const withConf = calibrate(buildPool(input, heard, keyword, policy));
+  const byConfidence = [...withConf].sort((a, b) => b.confidence - a.confidence);
+  const route = routeFor(byConfidence[0].confidence);
+  const ranked = rank(input, withConf, byConfidence, route, policy, input.rng ?? defaultRng);
+  const { forced, ordered } = emergencyFirst(ranked.ordered, keyword);
+  const finalRoute = afterOverride(route, ordered !== ranked.ordered, forced, byConfidence[0]);
+  const emergencyReason = keywordReason ?? emergencyPhraseReason(forced);
   return done({
-    candidates,
-    pool: poolOut,
+    candidates: ordered.slice(0, DECODER.TOP_N).map(toCandidate),
+    pool: withConf.map((c) => ({ phraseId: c.phrase.id, confidence: round(c.confidence), contextKey: c.contextKey })),
     route: finalRoute,
-    topConfidence: round(topConfidence),
+    topConfidence: round(byConfidence[0].confidence),
     emergency: Boolean(emergencyReason),
     emergencyReason,
-    explored,
+    explored: ranked.explored,
   });
 }
 

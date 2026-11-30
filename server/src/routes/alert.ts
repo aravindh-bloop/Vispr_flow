@@ -58,56 +58,39 @@ export const alertRouter = Router();
  * cancelled=true logs a false alarm (cancelled during the countdown). Otherwise delivers:
  * SMS via Twilio when configured with a caregiver phone, else "simulated" + WhatsApp link.
  */
-alertRouter.post('/alert', limits.alert, async (req, res) => {
-  const b = body(AlertBody, req, res);
-  if (!b) return;
-  const profileId = b.profileId ?? repo.defaultProfileId();
-  const p = profileId
-    ? (db.prepare('SELECT id, name, caregiver_name, caregiver_phone, family_json FROM profiles WHERE id = ?').get(profileId) as
-        ProfileRow | undefined)
-    : undefined;
-  const phraseText = b.phraseText || 'Emergency';
-  if (!p) return res.status(404).json({ ok: false, error: 'no_profile' });
+type Delivery = { status: 'sent' | 'cancelled' | 'simulated'; channel: 'sms' | 'whatsapp-link' | null; error: string | null };
 
-  const location: Location | null = b.location ?? null;
-  const minutes = localMinutes(b.localTime);
-  const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  const summary = b.summary || null;
-  const message = alertMessage({ speakerName: p.name, phraseText, meaningEn: b.meaningEn ?? null, location, time, summary });
-  const phone = toE164(p.caregiver_phone);
-  const whatsappUrl = whatsappLink(phone, message);
-  const caregiverName = caregiverOf(p);
-
-  let status: 'sent' | 'cancelled' | 'simulated';
-  let channel: 'sms' | 'whatsapp-link' | null = null;
-  let error: string | null = null;
-  if (b.cancelled === true) {
-    status = 'cancelled';
-  } else if (phone && smsEnabled()) {
-    // SMS, or the WhatsApp link when sending fails (logged, counted, shown in the banner).
-    const r = await withFallback<AlertResult>(
-      'alerts',
-      {
-        name: 'sms',
-        run: async () => {
-          const sent = await sendSms(phone, message);
-          if (!sent.ok) throw Object.assign(new Error(`SMS failed: ${sent.error}`), { code: 'upstream' });
-          return sent;
-        },
+/** Sends the alert: SMS when enabled (WhatsApp link if sending fails), otherwise the WhatsApp link. */
+async function deliver(cancelled: boolean, phone: string | null, message: string): Promise<Delivery> {
+  if (cancelled) return { status: 'cancelled', channel: null, error: null };
+  if (!phone || !smsEnabled())
+    return { status: 'simulated', channel: 'whatsapp-link', error: phone ? 'sms not configured' : 'no caregiver phone' };
+  // Logged, counted and shown in the banner when SMS fails.
+  const r = await withFallback<AlertResult>(
+    'alerts',
+    {
+      name: 'sms',
+      run: async () => {
+        const sent = await sendSms(phone, message);
+        if (!sent.ok) throw Object.assign(new Error(`SMS failed: ${sent.error}`), { code: 'upstream' });
+        return sent;
       },
-      { name: 'whatsapp-link', run: async () => ({ ok: false, error: 'sms failed' }) },
-    );
-    status = r.value.ok ? 'sent' : 'simulated';
-    channel = r.value.ok ? 'sms' : 'whatsapp-link';
-    error = r.value.ok ? null : (r.reason ?? r.value.error);
-  } else {
-    status = 'simulated';
-    channel = 'whatsapp-link';
-    error = !phone ? 'no caregiver phone' : 'sms not configured';
-  }
+    },
+    { name: 'whatsapp-link', run: async () => ({ ok: false, error: 'sms failed' }) },
+  );
+  if (r.value.ok) return { status: 'sent', channel: 'sms', error: null };
+  return { status: 'simulated', channel: 'whatsapp-link', error: r.reason ?? r.value.error };
+}
 
-  const createdAt = clientTimestamp(b.at);
-  const id = Number(
+function saveAlert(
+  p: ProfileRow,
+  phraseText: string,
+  location: Location | null,
+  message: string,
+  d: Delivery,
+  at: string | undefined,
+): number {
+  return Number(
     db
       .prepare(
         `INSERT INTO alerts (profile_id, phrase_text, status, lat, lng, accuracy_m, message, channel, error, created_at)
@@ -116,27 +99,55 @@ alertRouter.post('/alert', limits.alert, async (req, res) => {
       .run(
         p.id,
         phraseText,
-        status,
+        d.status,
         location?.lat ?? null,
         location?.lng ?? null,
         location?.accuracy ?? null,
         message,
-        channel,
-        error,
-        createdAt,
+        d.channel,
+        d.error,
+        clientTimestamp(at),
       ).lastInsertRowid,
   );
-  log.info('alert', { id, profileId: p.id, status, channel, hasLocation: Boolean(location), reason: error });
+}
+
+function clock(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+alertRouter.post('/alert', limits.alert, async (req, res) => {
+  const b = body(AlertBody, req, res);
+  if (!b) return;
+  const profileId = b.profileId ?? repo.defaultProfileId();
+  const p = profileId
+    ? (db.prepare('SELECT id, name, caregiver_name, caregiver_phone, family_json FROM profiles WHERE id = ?').get(profileId) as
+        ProfileRow | undefined)
+    : undefined;
+  if (!p) return res.status(404).json({ ok: false, error: 'no_profile' });
+  const phraseText = b.phraseText || 'Emergency';
+  const location: Location | null = b.location ?? null;
+  const message = alertMessage({
+    speakerName: p.name,
+    phraseText,
+    meaningEn: b.meaningEn ?? null,
+    location,
+    time: clock(localMinutes(b.localTime)),
+    summary: b.summary || null,
+  });
+  const phone = toE164(p.caregiver_phone);
+  const d = await deliver(b.cancelled === true, phone, message);
+  const id = saveAlert(p, phraseText, location, message, d, b.at);
+  log.info('alert', { id, profileId: p.id, status: d.status, channel: d.channel, hasLocation: Boolean(location), reason: d.error });
   res.json({
     ok: true,
     id,
-    status,
-    channel,
-    caregiverName,
+    status: d.status,
+    channel: d.channel,
+    caregiverName: caregiverOf(p),
     caregiverPhone: phone,
     message,
-    whatsappUrl,
-    smsError: status === 'simulated' ? error : null,
+    whatsappUrl: whatsappLink(phone, message),
+    smsError: d.status === 'simulated' ? d.error : null,
   });
 });
 

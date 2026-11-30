@@ -65,13 +65,9 @@ function scriptLang(text: string): string {
   return 'en';
 }
 
-/**
- * Find the phrase the corrected text refers to, or create it (category "custom").
- * `nativeText` (e.g. the AI decoder's Tamil rendering) is stored as the phrase's native text when given.
- */
-export function findOrCreatePhrase(repo: Repo, profileId: number, correctedText: string, nativeText?: string): PhraseRecord {
-  const phrases = repo.listPhrases(profileId);
-  const target = toPhonetic(correctedText);
+/** The saved phrase whose meaning or native text sounds like the text, if close enough to be the same phrase. */
+function closestPhrase(phrases: PhraseRecord[], text: string): PhraseRecord | undefined {
+  const target = toPhonetic(text);
   let best: { p: PhraseRecord; s: number } | undefined;
   for (const p of phrases) {
     for (const t of [p.meaningEn, p.textNative ?? '']) {
@@ -79,7 +75,16 @@ export function findOrCreatePhrase(repo: Repo, profileId: number, correctedText:
       if (!best || s > best.s) best = { p, s };
     }
   }
-  if (best && best.s >= LEARNING.CORRECTION_MATCH_MIN) return best.p;
+  return best && best.s >= LEARNING.CORRECTION_MATCH_MIN ? best.p : undefined;
+}
+
+/**
+ * Find the phrase the corrected text refers to, or create it (category "custom").
+ * `nativeText` (e.g. the AI decoder's Tamil rendering) is stored as the phrase's native text when given.
+ */
+export function findOrCreatePhrase(repo: Repo, profileId: number, correctedText: string, nativeText?: string): PhraseRecord {
+  const existing = closestPhrase(repo.listPhrases(profileId), correctedText);
+  if (existing) return existing;
   const native = nativeText?.trim() && scriptLang(nativeText) !== 'en' ? nativeText.trim() : undefined;
   const lang = scriptLang(native ?? correctedText);
   const id = repo.createPhrase({

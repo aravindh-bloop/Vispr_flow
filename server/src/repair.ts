@@ -502,6 +502,26 @@ export type RepairCheck = { ok: true } | { ok: false; reason: string };
  * (same word or inflection), no new numbers, no new capitalised names, at most 12 words. Politeness/grammar words
  * ("please", "I want", "give me") may be added — except for medical content, where only grammar words may be.
  */
+/** A capitalised word in the rewrite (not sentence-initial, not "I") that wasn't heard: an added name. */
+function addedName(heard: string, repaired: string): string | undefined {
+  const inWords = new Set(tokens(heard));
+  return repaired
+    .split(/\s+/)
+    .slice(1)
+    .map((x) => x.replace(/[^\p{L}']/gu, ''))
+    .filter((x) => /^\p{Lu}/u.test(x) && x !== 'I')
+    .find((n) => !inWords.has(n.toLowerCase()));
+}
+
+/** Why one output word is not allowed, or null when it is (grammar, a heard word, or a heard time word). */
+function wordProblem(w: string, heard: string, heardWords: string[], allowed: string[], lang: RepairLang, medical: boolean): string | null {
+  if (/^\d+$/.test(w) || has(allowed, w) || (lang === 'hi' && w === 'में')) return null; // numbers: checked separately
+  const time = adverbOf(w, lang);
+  if (time) return adverbsIn(heard, lang).includes(time) ? null : `added time "${w}"`;
+  if (heardWords.some((h) => sameWord(h, w))) return null;
+  return `${medical ? 'medical: only grammar may change' : 'added'} "${w}"`;
+}
+
 export function validateRepair(heard: string, repaired: string, lang: RepairLang): RepairCheck {
   const out = tokens(repaired);
   if (!out.length) return { ok: false, reason: 'empty' };
@@ -509,31 +529,14 @@ export function validateRepair(heard: string, repaired: string, lang: RepairLang
   const inDigits = new Set(heard.match(/\d+/g) ?? []);
   const newNumber = (repaired.match(/\d+/g) ?? []).find((d) => !inDigits.has(d));
   if (newNumber) return { ok: false, reason: `added number ${newNumber}` };
-  if (lang === 'en') {
-    const inWords = new Set(tokens(heard));
-    const names = repaired
-      .split(/\s+/)
-      .slice(1)
-      .map((x) => x.replace(/[^\p{L}']/gu, ''))
-      .filter((x) => /^\p{Lu}/u.test(x) && x !== 'I');
-    const newName = names.find((n) => !inWords.has(n.toLowerCase()));
-    if (newName) return { ok: false, reason: `added name ${newName}` };
-  }
+  const name = lang === 'en' ? addedName(heard, repaired) : undefined;
+  if (name) return { ok: false, reason: `added name ${name}` };
   const medical = isMedical(heard, lang);
   const heardWords = tokens(heard);
   const allowed = medical ? MEDICAL_GRAMMAR[lang] : FUNCTION_WORDS[lang];
   for (const w of out) {
-    if (/^\d+$/.test(w)) continue; // numbers: checked above (no new digits)
-    if (has(allowed, w)) continue;
-    const time = adverbOf(w, lang);
-    if (time) {
-      if (adverbsIn(heard, lang).includes(time)) continue;
-      return { ok: false, reason: `added time "${w}"` };
-    }
-    if (lang === 'hi' && w === 'में') continue;
-    if (!heardWords.some((h) => sameWord(h, w))) {
-      return { ok: false, reason: `${medical ? 'medical: only grammar may change' : 'added'} "${w}"` };
-    }
+    const problem = wordProblem(w, heard, heardWords, allowed, lang, medical);
+    if (problem) return { ok: false, reason: problem };
   }
   return { ok: true };
 }

@@ -148,53 +148,89 @@ const HI_EXTRA: Table = { 'ं': 'n', 'ँ': 'n', 'ः': 'h', '।': ' ', '॥':
 type ScriptName = 'ta' | 'hi';
 
 /** Abugida → Latin with inherent-vowel handling (and Hindi word-final schwa deletion). */
+/** Transliteration state: output so far and a consonant still waiting for its vowel. */
+type TState = { out: string; pending: string | null; pendingScript: ScriptName };
+
+/** Emits the pending consonant with its inherent 'a' (Hindi drops it at word end: पानी→paanii, दर्द→dard). */
+function flush(st: TState, wordEnd: boolean): void {
+  if (st.pending === null) return;
+  st.out += st.pending + (wordEnd && st.pendingScript === 'hi' ? '' : 'a');
+  st.pending = null;
+}
+
+const consonantOf = (ch: string) => TA_CONS[ch] ?? HI_CONS[ch];
+const signOf = (ch: string) => TA_SIGNS[ch] ?? HI_SIGNS[ch];
+const vowelOf = (ch: string) => TA_VOWELS[ch] ?? HI_VOWELS[ch];
+
+/** Handles one character; returns how many extra characters it consumed. */
+type Handler = (st: TState, ch: string, next: string | undefined) => number | false;
+
+const HANDLERS: Handler[] = [
+  // ஃ: ஃப is "f", otherwise "h".
+  (st, ch, next) => {
+    if (ch !== TA_AYTHAM) return false;
+    flush(st, false);
+    if (next !== 'ப') {
+      st.out += 'h';
+      return 0;
+    }
+    st.pending = 'f';
+    st.pendingScript = 'ta';
+    return 1;
+  },
+  (st, ch) => {
+    const c = consonantOf(ch);
+    if (!c) return false;
+    flush(st, false);
+    st.pending = c;
+    st.pendingScript = TA_CONS[ch] ? 'ta' : 'hi';
+    return 0;
+  },
+  (st, ch) => {
+    const v = signOf(ch);
+    if (!v) return false;
+    st.out += (st.pending ?? '') + v;
+    st.pending = null;
+    return 0;
+  },
+  (st, ch) => {
+    if (ch !== TA_PULLI && ch !== HI_VIRAMA) return false;
+    if (st.pending !== null) st.out += st.pending;
+    st.pending = null;
+    return 0;
+  },
+  (st, ch) => {
+    if (ch !== HI_NUKTA) return false;
+    if (st.pending !== null) st.pending = HI_NUKTA_MAP[st.pending] ?? st.pending;
+    return 0;
+  },
+  (st, ch) => {
+    const v = vowelOf(ch) ?? HI_EXTRA[ch];
+    if (!v) return false;
+    flush(st, false);
+    st.out += v;
+    return 0;
+  },
+];
+
+/** Tamil script / Devanagari → Latin letters (other characters pass through). */
 export function transliterate(text: string): string {
   const chars = [...text.normalize('NFC')];
-  let out = '';
-  let pending: string | null = null; // consonant still waiting for its vowel
-  let pendingScript: ScriptName = 'ta';
-
-  const flush = (wordEnd: boolean) => {
-    if (pending === null) return;
-    // Hindi drops the inherent 'a' at word end (पानी→paanii, दर्द→dard); Tamil words end in pulli or a vowel sign anyway.
-    out += pending + (wordEnd && pendingScript === 'hi' ? '' : 'a');
-    pending = null;
-  };
-
+  const st: TState = { out: '', pending: null, pendingScript: 'ta' };
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
-    if (ch === TA_AYTHAM) {
-      flush(false);
-      if (chars[i + 1] === 'ப') {
-        pending = 'f';
-        pendingScript = 'ta';
-        i++;
-      } else out += 'h';
-    } else if (TA_CONS[ch] ?? HI_CONS[ch]) {
-      flush(false);
-      pending = TA_CONS[ch] ?? HI_CONS[ch];
-      pendingScript = TA_CONS[ch] ? 'ta' : 'hi';
-    } else if (TA_SIGNS[ch] ?? HI_SIGNS[ch]) {
-      out += (pending ?? '') + (TA_SIGNS[ch] ?? HI_SIGNS[ch]);
-      pending = null;
-    } else if (ch === TA_PULLI || ch === HI_VIRAMA) {
-      if (pending !== null) out += pending;
-      pending = null;
-    } else if (ch === HI_NUKTA) {
-      if (pending !== null) pending = HI_NUKTA_MAP[pending] ?? pending;
-    } else if (TA_VOWELS[ch] ?? HI_VOWELS[ch]) {
-      flush(false);
-      out += TA_VOWELS[ch] ?? HI_VOWELS[ch];
-    } else if (HI_EXTRA[ch]) {
-      flush(false);
-      out += HI_EXTRA[ch];
-    } else {
-      flush(!/[\p{L}\p{M}]/u.test(ch));
-      out += ch;
+    let used: number | false = false;
+    for (const h of HANDLERS) {
+      used = h(st, ch, chars[i + 1]);
+      if (used !== false) break;
     }
+    if (used === false) {
+      flush(st, !/[\p{L}\p{M}]/u.test(ch));
+      st.out += ch;
+    } else i += used;
   }
-  flush(true);
-  return out;
+  flush(st, true);
+  return st.out;
 }
 
 /** Ordered rewrite rules; order matters (digraphs before single letters). */

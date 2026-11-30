@@ -86,18 +86,26 @@ function hhmm(h: number, m: number): string {
 }
 
 /** Hour → 24 h, using am/pm when given, else what's plausible for that meal ("lunch at 1" → 13:00). */
+/** "lunch at 1" means 13:00: without am/pm, afternoon/evening meals are read as pm. */
+function guessPm(h: number, kind: string): number {
+  if (kind === 'Lunch' && h >= 1 && h <= 4) return h + 12;
+  if ((kind === 'Dinner' || kind === 'Tea') && h >= 1 && h <= 11) return h + 12;
+  return h;
+}
+
+/** Hour with an am/pm suffix (or a guess from the meal when there is none) → 24-hour hour. */
+function to24h(h: number, suffix: string, kind: string): number {
+  if (suffix === 'pm') return h < 12 ? h + 12 : h;
+  if (suffix === 'am') return h === 12 ? 0 : h;
+  if (!suffix.startsWith('a') && !suffix.startsWith('p') && h <= 12) return guessPm(h, kind);
+  return h;
+}
+
 function toTime(hStr: string, mStr: string | undefined, suffix: string | undefined, kind: string): string | null {
-  let h = Number(hStr);
+  const h = Number(hStr);
   const m = mStr ? Number(mStr) : 0;
   if (h > 23 || m > 59) return null;
-  const s = (suffix ?? '').toLowerCase().replace(/\./g, '');
-  if (s === 'pm' && h < 12) h += 12;
-  else if (s === 'am' && h === 12) h = 0;
-  else if (!s.startsWith('a') && !s.startsWith('p') && h <= 12) {
-    if (kind === 'Lunch' && h >= 1 && h <= 4) h += 12;
-    if ((kind === 'Dinner' || kind === 'Tea') && h >= 1 && h <= 11) h += 12;
-  }
-  return hhmm(h, m);
+  return hhmm(to24h(h, (suffix ?? '').toLowerCase().replace(/\./g, ''), kind), m);
 }
 
 export function parseProfileSpeech(text: string): ProfileDraft {

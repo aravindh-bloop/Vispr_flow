@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { audioUpload } from '../http/upload.js';
+import { sendAudioError } from '../http/stt-errors.js';
 import { body, Id, OptHHMM, OptId, OptLang, OptSessionId, text } from '../http/validate.js';
 import { limits } from '../http/security.js';
-import { WavError } from '../audio/wav.js';
 import type { Outcome } from '../decoder/types.js';
 import { applyFeedback, FeedbackError } from '../learning.js';
 import { log } from '../log.js';
@@ -11,11 +11,10 @@ import { metrics } from '../metrics.js';
 import { arms, localMinutes, repo } from '../services.js';
 import { buildSttContext } from '../stt/context.js';
 import { transcribe } from '../stt/index.js';
-import { SttError } from '../stt/types.js';
 import { engines } from '../config.js';
 import { llmDecode } from '../decoder/llm.js';
 import { llmRepair } from '../repair-llm.js';
-import { understand, UnknownProfileError } from '../understand.js';
+import { understand, UnknownProfileError, type UnderstandResult } from '../understand.js';
 
 const OUTCOMES = ['spoken_auto', 'confirmed', 'picked', 'rejected', 'retry', 'emergency'] as const satisfies readonly Outcome[];
 
@@ -46,60 +45,58 @@ export const understandRouter = Router();
  * POST /api/understand — multipart: `audio` (16 kHz WAV) or `text` (already-transcribed, for tiles/tests),
  * optional `profileId` (defaults to the first profile), `sessionId`, `localTime` ("HH:MM", speaker's clock).
  */
+/** Per-stage latency metrics and one structured log line for the utterance. */
+function observeUnderstand(r: UnderstandResult, sttEngine: string, sttMs: number, recordMs: number | undefined): void {
+  metrics.stageSeconds.observe({ stage: 'decode', engine: r.decoderEngine }, r.decodeMs / 1000);
+  if (recordMs !== undefined) metrics.stageSeconds.observe({ stage: 'record', engine: 'browser' }, recordMs / 1000);
+  const top = r.candidates[0];
+  log.info('understand', {
+    recordMs,
+    utteranceId: r.utteranceId,
+    sttEngine,
+    sttMs,
+    decoder: r.decoderEngine,
+    decodeMs: r.decodeMs,
+    route: r.route,
+    top: top?.meaningEn,
+    confidence: top?.confidence,
+    emergency: r.emergency,
+    contextKey: r.bandit?.contextKey,
+  });
+}
+
+/** Audio → text in the speaker's selected language (spokenLang is also what Whisper decodes in). */
+async function heardFromAudio(audio: Buffer, profileId: number, sessionId: string | undefined, spokenLang: string | undefined) {
+  const stt = await transcribe(new Uint8Array(audio), buildSttContext(profileId, sessionId, spokenLang ? [spokenLang] : undefined));
+  return { heardText: stt.text, sttEngine: stt.engine as string, sttMs: stt.ms };
+}
+
 understandRouter.post('/understand', limits.understand, audioUpload, async (req, res, next) => {
   const b = body(UnderstandBody, req, res);
   if (!b) return;
   const profileId = b.profileId ?? repo.defaultProfileId();
   if (!profileId) return res.status(400).json({ ok: false, error: 'no_profile' });
+  if (!req.file && b.text === undefined)
+    return res.status(400).json({ ok: false, error: 'missing_audio_or_text', detail: 'send "audio" (WAV) or "text"' });
   const { sessionId, spokenLang, replyLang } = b;
   const typed = b.text;
-  if (!req.file && typed === undefined)
-    return res.status(400).json({ ok: false, error: 'missing_audio_or_text', detail: 'send "audio" (WAV) or "text"' });
 
   try {
-    let heardText = typed ?? '';
     // Client may transcribe first (to show the heard text early) and then send text + the engine it used.
-    let sttEngine: string = b.sttEngine ?? 'typed';
-    let sttMs = 0;
-    // spokenLang: the language the speaker is talking in (app toggle); also what Whisper decodes in.
-    if (req.file) {
-      const stt = await transcribe(
-        new Uint8Array(req.file.buffer),
-        buildSttContext(profileId, sessionId, spokenLang ? [spokenLang] : undefined),
-      );
-      heardText = stt.text;
-      sttEngine = stt.engine;
-      sttMs = stt.ms;
-    }
+    const { heardText, sttEngine, sttMs } = req.file
+      ? await heardFromAudio(req.file.buffer, profileId, sessionId, spokenLang)
+      : { heardText: typed ?? '', sttEngine: b.sttEngine ?? 'typed', sttMs: 0 };
     const llm = engines.decoder === 'hybrid' ? llmDecode : null;
     const r = await understand(
       { repo, arms, llm, repairer: llm ? llmRepair : null },
       { profileId, heardText, sessionId, localMinutes: localMinutes(b.localTime), sttEngine, replyLang, spokenLang },
     );
-    metrics.stageSeconds.observe({ stage: 'decode', engine: r.decoderEngine }, r.decodeMs / 1000);
-    if (b.recordMs !== undefined) metrics.stageSeconds.observe({ stage: 'record', engine: 'browser' }, b.recordMs / 1000);
-    log.info('understand', {
-      recordMs: b.recordMs,
-      utteranceId: r.utteranceId,
-      sttEngine,
-      sttMs,
-      decoder: r.decoderEngine,
-      decodeMs: r.decodeMs,
-      route: r.route,
-      top: r.candidates[0]?.meaningEn,
-      confidence: r.candidates[0]?.confidence,
-      emergency: r.emergency,
-      contextKey: r.bandit?.contextKey,
-    });
+    observeUnderstand(r, sttEngine, sttMs, b.recordMs);
     res.json({ ok: true, ...r, sttEngine, sttMs });
   } catch (err) {
     if (err instanceof UnknownProfileError) return res.status(404).json({ ok: false, error: 'unknown_profile', detail: err.message });
-    if (err instanceof WavError) return res.status(400).json({ ok: false, error: 'bad_audio', detail: err.message });
-    if (err instanceof SttError) {
-      // STT failed entirely (e.g. no local model): the UI routes to tiles.
-      return res.status(err.code === 'timeout' ? 504 : 503).json({ ok: false, error: err.code, detail: err.message, route: 'retry' });
-    }
-    next(err);
+    // STT failed entirely (e.g. no local model): the UI routes to tiles.
+    if (!sendAudioError(err, res, { route: 'retry' })) next(err);
   }
 });
 

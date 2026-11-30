@@ -76,3 +76,18 @@ describe('a misheard single word is not spoken', () => {
     expect(matchIntent('போர்வை')?.sentence('ta')).toBe('போர்வை கொடுங்க.');
   });
 });
+
+describe('temperature + drink/food is one request', () => {
+  it('any order, any of the three languages', () => {
+    expect(say('water cold me')).toBe('Please give me cold water.');
+    expect(say('cold water')).toBe('Please give me cold water.');
+    expect(say('hot coffee please')).toBe('Please give me hot coffee.');
+    expect(say('soodu saapadu', 'ta')).toBe('தயவுசெய்து சூடான சாப்பாடு கொடுங்க.');
+    expect(say('ठंडा पानी', 'hi')).toBe('कृपया मुझे ठंडा पानी दीजिए।');
+    expect(say('cold tea', 'hi')).toBe('कृपया मुझे ठंडी चाय दीजिए।');
+  });
+  it('temperature alone, or with a non-item, is not a request', () => {
+    expect(say('cold')).toBe('I feel cold.');
+    expect(say('cold tv')).toBeNull();
+  });
+});

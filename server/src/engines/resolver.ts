@@ -25,30 +25,27 @@ export type Keys = {
   piper: boolean;
 };
 
+function llmKeys(): Pick<Keys, 'llm' | 'llmProviderWithoutKey'> {
+  const p = config.llmProvider;
+  if (p === 'none') return {};
+  const key = p === 'gemini' ? config.geminiApiKey : config.openaiApiKey;
+  if (!key) return { llmProviderWithoutKey: p };
+  return { llm: { provider: p, key, url: p === 'gemini' ? config.geminiApiUrl : config.openaiApiUrl, model: llmModel() ?? '' } };
+}
+
+function twilioKeys(): Keys['twilio'] {
+  const sid = config.twilioAccountSid;
+  if (!twilioConfigured() || !sid) return undefined;
+  return { sid, user: config.twilioApiKey ?? sid, pass: config.twilioApiSecret ?? config.twilioAuthToken ?? '', url: config.twilioApiUrl };
+}
+
+/** The keys the resolver works with, read from config (placeholders already count as unset there). */
 export function keysFromConfig(): Keys {
-  const llmKey = config.llmProvider === 'gemini' ? config.geminiApiKey : config.llmProvider === 'openai' ? config.openaiApiKey : undefined;
   return {
     wispr: config.wisprApiKey ? { key: config.wisprApiKey, url: config.wisprApiUrl } : undefined,
-    llm:
-      config.llmProvider !== 'none' && llmKey
-        ? {
-            provider: config.llmProvider,
-            key: llmKey,
-            url: config.llmProvider === 'gemini' ? config.geminiApiUrl : config.openaiApiUrl,
-            model: llmModel() ?? '',
-          }
-        : undefined,
-    llmProviderWithoutKey: config.llmProvider !== 'none' && !llmKey ? config.llmProvider : undefined,
+    ...llmKeys(),
     sarvam: config.sarvamApiKey ? { key: config.sarvamApiKey, url: config.sarvamTtsUrl } : undefined,
-    twilio:
-      twilioConfigured() && config.twilioAccountSid
-        ? {
-            sid: config.twilioAccountSid,
-            user: config.twilioApiKey ?? config.twilioAccountSid,
-            pass: config.twilioApiSecret ?? config.twilioAuthToken ?? '',
-            url: config.twilioApiUrl,
-          }
-        : undefined,
+    twilio: twilioKeys(),
     piper: piperAvailable(),
   };
 }

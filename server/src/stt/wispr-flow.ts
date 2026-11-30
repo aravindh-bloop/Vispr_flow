@@ -25,6 +25,32 @@ export function buildWisprBody(wavBytes: Uint8Array, ctx: SttContext) {
   };
 }
 
+/** A network/timeout failure as an SttError the fallback can report. */
+function networkError(err: unknown): SttError {
+  const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+  if (timedOut) return new SttError(`Wispr Flow did not answer within ${config.wisprTimeoutMs} ms`, 'wispr-flow', 'timeout');
+  return new SttError(`Wispr Flow unreachable: ${err instanceof Error ? err.message : String(err)}`, 'wispr-flow', 'network');
+}
+
+/** An HTTP error status as an SttError (auth, rate limit, upstream, bad request). */
+function statusError(status: number, detail: string | undefined): SttError {
+  if (status === 401 || status === 403) return new SttError(`Wispr Flow rejected the API key (HTTP ${status})`, 'wispr-flow', 'auth');
+  if (status === 429) return new SttError('Wispr Flow rate limit reached (HTTP 429)', 'wispr-flow', 'rate_limited');
+  return new SttError(
+    `Wispr Flow error (HTTP ${status})${detail ? `: ${detail}` : ''}`,
+    'wispr-flow',
+    status >= 500 ? 'upstream' : 'bad_audio',
+  );
+}
+
+function parseBody(raw: string): WisprResponse | null {
+  try {
+    return raw ? (JSON.parse(raw) as WisprResponse) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** One HTTP attempt. Throws SttError with a code the fallback can report. */
 async function attempt(body: string): Promise<{ text: string }> {
   let res: Response;
@@ -36,27 +62,10 @@ async function attempt(body: string): Promise<{ text: string }> {
       signal: AbortSignal.timeout(config.wisprTimeoutMs),
     });
   } catch (err) {
-    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    throw timedOut
-      ? new SttError(`Wispr Flow did not answer within ${config.wisprTimeoutMs} ms`, 'wispr-flow', 'timeout')
-      : new SttError(`Wispr Flow unreachable: ${err instanceof Error ? err.message : String(err)}`, 'wispr-flow', 'network');
+    throw networkError(err);
   }
-  const raw = await res.text().catch(() => '');
-  let json: WisprResponse | null = null;
-  try {
-    json = raw ? (JSON.parse(raw) as WisprResponse) : null;
-  } catch {
-    json = null;
-  }
-  if (res.status === 401 || res.status === 403)
-    throw new SttError(`Wispr Flow rejected the API key (HTTP ${res.status})`, 'wispr-flow', 'auth');
-  if (res.status === 429) throw new SttError('Wispr Flow rate limit reached (HTTP 429)', 'wispr-flow', 'rate_limited');
-  if (!res.ok)
-    throw new SttError(
-      `Wispr Flow error (HTTP ${res.status})${json?.detail ? `: ${json.detail}` : ''}`,
-      'wispr-flow',
-      res.status >= 500 ? 'upstream' : 'bad_audio',
-    );
+  const json = parseBody(await res.text().catch(() => ''));
+  if (!res.ok) throw statusError(res.status, json?.detail);
   if (!json || typeof json.text !== 'string')
     throw new SttError('Wispr Flow returned an unexpected response (no "text")', 'wispr-flow', 'malformed');
   return { text: json.text };
