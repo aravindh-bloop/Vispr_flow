@@ -129,6 +129,8 @@ export type TranscribeResponse = {
   engine: 'local-whisper' | 'wispr-flow';
   ms: number;
   fellBack: boolean;
+  /** Original transcript (decode this); `text` shows English loanwords in English for Tamil speech. */
+  rawText?: string;
   /** With lang=auto: the detected language of this utterance (ta/hi/en), its probability, and Tamil+English mixing. */
   detected?: { lang: Lang; prob: number; mixed: boolean } | null;
 };

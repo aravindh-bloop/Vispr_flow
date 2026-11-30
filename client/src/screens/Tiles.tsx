@@ -1,5 +1,5 @@
 /** Quick tiles: tap → spoken instantly in the reply language (on-device voice works offline). */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api, type Phrase } from '../api';
 import { speak } from '../audio/tts';
 import { Bilingual } from '../components/Bilingual';
@@ -9,7 +9,6 @@ import { EngineBanner } from '../components/EngineBanner';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { TilesGrid } from '../components/TilesGrid';
 import { fatigue } from '../fatigue';
-import { say } from '../i18n';
 import { sendOrQueue } from '../offline';
 import { useApp } from '../state';
 
@@ -22,10 +21,6 @@ export default function Tiles() {
   const [showAll, setShowAll] = useState(false);
   const resting = (navState as { rest?: boolean } | null)?.rest === true;
 
-  // Spoken softly, once, when the fatigue rule sends the speaker here.
-  useEffect(() => {
-    if (resting) void speak(say('restNow', uiLang), uiLang, { volume: 0.6 });
-  }, [resting, uiLang]);
 
   if (!profile) return null;
 

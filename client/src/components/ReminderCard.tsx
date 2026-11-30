@@ -5,10 +5,9 @@
  */
 import { useEffect, useState } from 'react';
 import { api, type Lang, type RoutineItem } from '../api';
-import { speak } from '../audio/tts';
 import { localDate } from '../care';
 import { buzz } from '../haptics';
-import { say, t } from '../i18n';
+import { t } from '../i18n';
 import { sendOrQueue } from '../offline';
 import { useApp } from '../state';
 
@@ -78,16 +77,8 @@ export function ReminderCard() {
   const due = profile && settings.reminders ? dueItems(profile.routine, answers, snoozed, now) : [];
   const item = due[0];
   const lang: Lang = uiLang;
-  const text = item ? say(item.type === 'medicine' ? 'reminderMed' : 'reminderMeal', lang, { name: nameOf(item) }) : '';
 
-  // Speak each reminder once per day.
-  useEffect(() => {
-    if (!item || !profile) return;
-    const k = `vf.spoken.${profile.id}.${date}.${routineKey(item)}`;
-    if (localStorage.getItem(k)) return;
-    localStorage.setItem(k, '1');
-    void speak(text, lang, { volume: 0.9 });
-  }, [item, profile, date, text, lang]);
+
 
   if (!item || !profile) return null;
   const key = routineKey(item);

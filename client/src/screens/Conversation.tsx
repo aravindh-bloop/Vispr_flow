@@ -1,237 +1,215 @@
 /**
- * Two-way conversation (doctor visit) and phone-call captions.
- *  - "Speaker talks": the full Speak flow (cards, confirm, learning), embedded; what's said becomes a speaker turn.
- *  - "Reply": the listener speaks normally → transcribed → shown large and read aloud slowly for the speaker
- *    (translated into the speaker's language when an AI decoder key is set; otherwise shown as heard).
- *  - Call mode: listens continuously to the other caller on speakerphone and captions each segment.
- * Every turn is saved, so Wispr Flow / the AI decoder get the conversation as context and questions boost yes/no.
+ * Call (phone on speakerphone) or face-to-face talk — two controls only:
+ *  - 🔊 Speaker (listening): captions what the other person says. Never read aloud.
+ *  - 🎤 Reply: the speaker says it however it comes out → one clear sentence (phrase bank / everyday intents /
+ *    repair / as heard) → spoken aloud at full volume in the other person's language → Speaker resumes by itself.
+ * Every turn is saved, so the transcript can be shared and the decoder gets the conversation as context.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Lang } from '../api';
+import { useEffect, useRef, useState } from 'react';
+import { api, type Lang, type UnderstandResponse } from '../api';
 import { useRecorder } from '../audio/recorder';
 import { speak, stopSpeaking } from '../audio/tts';
-import { Bilingual } from '../components/Bilingual';
 import { BigButton } from '../components/BigButton';
+import { phraseText } from '../components/CandidateCard';
 import { EngineBanner } from '../components/EngineBanner';
-import { LangToggle } from '../components/LangToggle';
 import { MicHelp } from '../components/MicHelp';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Toast } from '../components/Toast';
 import { buzz } from '../haptics';
 import { LANG_NAMES, t } from '../i18n';
 import { useApp } from '../state';
-import Speak, { type Said } from './Speak';
 
-/** Read listener replies slowly for the speaker (spec: rate 0.8). */
-const REPLY_RATE = 0.8;
-const VOLUME = { normal: 0.85, call: 1 } as const;
+type Turn = { key: string; who: 'them' | 'me'; text: string; heard?: string; translation?: string | null; pending?: boolean };
 
-type ChatTurn = { key: string; role: 'speaker' | 'listener'; text: string; translation?: string | null; icon?: string | null; meaningEn?: string; pending?: boolean };
+/** The sentence to say for a reply: the decoder's first answer, unless nothing usable was heard. */
+function replyText(res: UnderstandResponse, lang: Lang): string | null {
+  const c = res.candidates[0];
+  if (!c || res.route === 'retry') return null;
+  return c.asHeard ? c.text : phraseText(c, lang);
+}
 
 export default function Conversation() {
   const { profile, uiLang, sessionId, go, health } = useApp();
-  // The person the speaker is talking to may use another language (e.g. an English-speaking doctor).
-  const [listenerLang, setListenerLang] = useState<Lang>(uiLang);
-  const rec = useRecorder();
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
-  const [speakerOpen, setSpeakerOpen] = useState(false);
-  const [callMode, setCallMode] = useState(false);
-  const [captioning, setCaptioning] = useState(false);
+  const listen = useRecorder(); // the other person (speakerphone / in the room)
+  const reply = useRecorder(); // the speaker
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [speakerOn, setSpeakerOn] = useState(false);
+  const [theirLang, setTheirLang] = useState<Lang>(uiLang);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const listEnd = useRef<HTMLDivElement | null>(null);
-  const captioningRef = useRef(false);
-  captioningRef.current = captioning;
-
-  const speakerLang: Lang = uiLang;
+  const speakerOnRef = useRef(false);
+  speakerOnRef.current = speakerOn;
+  const end = useRef<HTMLDivElement | null>(null);
   const translationAvailable = health?.engines.decoder === 'hybrid';
 
   useEffect(() => {
-    // Braces matter: newer browsers return a Promise from scrollIntoView, which React would treat as a cleanup.
-    listEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [turns]);
 
-  const onSaid = useCallback(
-    (said: Said) => {
-      if (!profile) return;
-      setSpeakerOpen(false);
-      setTurns((t) => [...t, { key: `s${Date.now()}`, role: 'speaker', text: said.text, icon: said.icon, meaningEn: said.meaningEn }]);
-      void api.turn({ sessionId, profileId: profile.id, role: 'speaker', text: said.meaningEn === said.text ? said.text : `${said.text} (${said.meaningEn})` }).catch(() => undefined);
-      if (callMode) setTimeout(() => setCaptioning(true), 1500); // resume captions after our voice
-    },
-    [profile, sessionId, callMode],
-  );
-
-  // Listener speech → transcript → saved turn (+ translation) → read slowly (not in call mode: they hear the call).
+  // 🔊 Speaker on: keep listening to the other person; each segment becomes a caption.
   useEffect(() => {
-    rec.onResult(async (r) => {
-      if (!profile) return;
-      if (r.speechDetected) {
-        const key = `l${Date.now()}`;
-        setTurns((t) => [...t, { key, role: 'listener', text: '…', pending: true }]);
-        try {
-          const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: [listenerLang] });
-          const text = stt.text.trim();
-          if (!text) {
-            setTurns((t) => t.filter((x) => x.key !== key));
-          } else {
-            const saved = await api.turn({ sessionId, profileId: profile.id, role: 'listener', text, lang: listenerLang, translateTo: speakerLang });
-            setTurns((t) => t.map((x) => (x.key === key ? { key, role: 'listener', text, translation: saved.translation } : x)));
-            if (!callMode) {
-              const readText = saved.translation ?? text;
-              await speak(readText, saved.translation ? speakerLang : listenerLang, { rate: REPLY_RATE, volume: VOLUME.normal });
-            }
-          }
-        } catch {
-          setTurns((t) => t.map((x) => (x.key === key ? { ...x, text: '(could not transcribe)', pending: false } : x)));
-        }
+    if (speakerOn && !busy && reply.state === 'idle' && listen.state === 'idle') void listen.start({ autoListen: true });
+    if ((!speakerOn || busy) && (listen.state === 'armed' || listen.state === 'recording')) listen.cancel();
+  }, [speakerOn, busy, reply.state, listen, listen.state]);
+
+  useEffect(() => {
+    listen.onResult(async (r) => {
+      if (!profile || !r.speechDetected) return;
+      const key = `t${Date.now()}`;
+      setTurns((x) => [...x, { key, who: 'them', text: '…', pending: true }]);
+      try {
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: ['auto'] });
+        const text = stt.text.trim();
+        if (!text) return setTurns((x) => x.filter((y) => y.key !== key));
+        const lang = stt.detected?.lang ?? theirLang;
+        const saved = await api.turn({ sessionId, profileId: profile.id, role: 'listener', text, lang, translateTo: uiLang });
+        setTurns((x) => x.map((y) => (y.key === key ? { key, who: 'them', text, translation: saved.translation } : y)));
+      } catch {
+        setTurns((x) => x.filter((y) => y.key !== key));
       }
-      // Call mode: keep captioning until switched off.
-      if (captioningRef.current) void rec.start({ autoListen: true });
     });
-  }, [rec, profile, sessionId, listenerLang, speakerLang, callMode]);
+  }, [listen, profile, sessionId, theirLang, uiLang]);
 
-  // Call-mode captions: continuous auto-listen while on; stops while the speaker uses the mic.
-  // Only in call mode — a normal Reply recording must not be touched by this.
+  // 🎤 Reply: speaker's words → one clear sentence → said aloud → Speaker resumes.
   useEffect(() => {
-    if (!callMode) return;
-    if (captioning && !speakerOpen && rec.state === 'idle') void rec.start({ autoListen: true });
-    if ((!captioning || speakerOpen) && (rec.state === 'armed' || rec.state === 'recording')) rec.cancel();
-  }, [callMode, captioning, speakerOpen, rec, rec.state]);
+    reply.onResult(async (r) => {
+      if (!profile) return;
+      if (!r.speechDetected) {
+        setBusy(false);
+        return;
+      }
+      setNote(null);
+      try {
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: ['auto'] });
+        const res = await api.understandText({
+          text: stt.rawText ?? stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang: theirLang, spokenLang: stt.detected?.lang ?? uiLang,
+        });
+        if (res.emergency) {
+          go('triage', { res });
+          return;
+        }
+        const text = replyText(res, theirLang);
+        if (!text) {
+          // Shown, not spoken.
+          setNote(t('notCaught', uiLang)[0] ?? t('notCaught', uiLang)[1]);
+          return;
+        }
+        setTurns((x) => [...x, { key: `m${Date.now()}`, who: 'me', text, heard: stt.text !== text ? stt.text : undefined }]);
+        void api.turn({ sessionId, profileId: profile.id, role: 'speaker', text }).catch(() => undefined);
+        void api.feedback({ utteranceId: res.utteranceId, phraseId: res.candidates[0]?.phraseId ?? null, outcome: 'spoken_auto' }).catch(() => undefined);
+        await speak(text, res.candidates[0]?.asHeard ? stt.detected?.lang ?? uiLang : theirLang, { volume: 1 });
+      } catch {
+        setNote(t('serverDown', uiLang)[0] ?? t('serverDown', uiLang)[1]);
+      } finally {
+        setBusy(false); // Speaker (if on) resumes listening
+      }
+    });
+  }, [reply, profile, sessionId, theirLang, uiLang, go]);
 
   if (!profile) return null;
 
-  const listening = rec.state === 'armed' || rec.state === 'recording';
+  const replying = reply.state === 'recording' || reply.state === 'armed';
   const onReply = () => {
-    if (callMode) {
-      setCaptioning((c) => !c);
+    buzz();
+    if (replying) {
+      reply.stop();
       return;
     }
-    if (listening) rec.stop();
-    else {
-      stopSpeaking();
-      void rec.start();
-    }
+    stopSpeaking();
+    setBusy(true);
+    listen.cancel();
+    void reply.start();
   };
 
   const share = async () => {
     const res = await api.transcript(sessionId).catch(() => null);
-    const lines = (res?.turns ?? []).map((t) => `${t.role === 'speaker' ? profile.name : 'Listener'}: ${t.text}`);
+    const lines = (res?.turns ?? []).map((x) => `${x.role === 'speaker' ? profile.name : 'Them'}: ${x.text}`);
     if (!lines.length) return;
-    const text = `Vispr Flow conversation — ${new Date().toLocaleString()}\n\n${lines.join('\n')}`;
+    const text = `Vispr Flow call — ${new Date().toLocaleString()}\n\n${lines.join('\n')}`;
     try {
-      if (navigator.share) await navigator.share({ title: 'Vispr Flow conversation', text });
+      if (navigator.share) await navigator.share({ title: 'Vispr Flow call', text });
       else {
         await navigator.clipboard.writeText(text);
         setToast('Transcript copied');
       }
     } catch {
-      // user dismissed the share sheet
+      // share sheet dismissed
     }
   };
 
+  const [speakerNative, speakerEn] = ['🔊 Speaker', speakerOn ? '(listening)' : '(off)'];
   return (
-    // Fixed-height layout: header and footer stay put, the chat scrolls between them.
     <div className="flex h-[100dvh] flex-col overflow-x-hidden">
       <EngineBanner />
       <ScreenHeader title="conversation" lang={uiLang}>
-        <span className="text-[20px] opacity-80">Listener speaks:</span>
-        <LangToggle value={listenerLang} onChange={setListenerLang} />
-        <button
-          type="button"
-          role="switch"
-          aria-checked={callMode}
-          onClick={() => {
-            buzz();
-            setCallMode((c) => !c);
-            setCaptioning(false);
-          }}
-          className={`min-h-20 rounded-3xl border-2 px-5 text-[28px] font-bold ${callMode ? 'border-accent bg-accent text-on-bright' : 'border-paper/40 bg-panel'}`}
-        >
-          📞 {t('callMode', uiLang)[0] ?? ''} {t('callMode', uiLang)[0] ? '· ' : ''}Call mode: {callMode ? 'ON' : 'off'}
-        </button>
-        {callMode && <p className="text-[20px] leading-snug opacity-90">{t('callNote', uiLang)[1]}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={speakerOn}
+            onClick={() => {
+              buzz();
+              setSpeakerOn((v) => !v);
+            }}
+            className={`min-h-12 rounded-full border-2 px-4 text-[20px] font-bold ${speakerOn ? 'border-listen bg-listen text-on-bright' : 'border-paper/40'}`}
+          >
+            {speakerNative} <span className="font-normal">{speakerEn}</span>
+          </button>
+          <label className="flex items-center gap-1 text-[18px] opacity-85">
+            They speak
+            <select
+              aria-label="They speak"
+              value={theirLang}
+              onChange={(e) => setTheirLang(e.target.value as Lang)}
+              className="min-h-12 rounded-xl border-2 border-paper/30 bg-panel px-2 text-[18px] font-bold text-paper"
+            >
+              {(['ta', 'en', 'hi'] as Lang[]).map((l) => (
+                <option key={l} value={l}>{LANG_NAMES[l]}</option>
+              ))}
+            </select>
+          </label>
+        </div>
       </ScreenHeader>
 
       <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" aria-live="polite">
         {turns.length === 0 && (
-          <div className="m-auto flex flex-col gap-3 text-center opacity-75">
-            <p>Tap “Speaker talks” or “Reply” to start.</p>
-            {!translationAvailable && listenerLang !== speakerLang && (
-              <p className="text-[22px]">
-                The listener speaks {LANG_NAMES[listenerLang]}. Replies are shown as heard; add an AI decoder key to translate them into {LANG_NAMES[speakerLang]}.
-              </p>
-            )}
-          </div>
+          <p className="m-auto max-w-md text-center text-[22px] opacity-75">
+            Put the phone on speaker and turn on 🔊 Speaker to see what they say. Tap Reply to answer.
+            {!translationAvailable && theirLang !== uiLang ? ` Their words are shown as heard (an AI key adds translation).` : ''}
+          </p>
         )}
-        {rec.error && <MicHelp error={rec.error} lang={uiLang} onRetry={onReply} onTiles={() => go('tiles')} />}
-        {turns.map((t) => (
+        {(listen.error || reply.error) && <MicHelp error={(listen.error ?? reply.error)!} lang={uiLang} onRetry={onReply} onTiles={() => go('tiles')} />}
+        {turns.map((x) => (
           <div
-            key={t.key}
-            className={`max-w-[92%] rounded-3xl px-5 py-4 [overflow-wrap:break-word] ${t.role === 'speaker' ? 'self-end bg-accent text-on-bright' : 'self-start border-2 border-paper/30 bg-panel'}`}
+            key={x.key}
+            className={`max-w-[92%] rounded-3xl px-5 py-3 [overflow-wrap:break-word] ${x.who === 'me' ? 'self-end bg-accent text-on-bright' : 'self-start border-2 border-paper/30 bg-panel'}`}
           >
-            <p className="text-[18px] font-bold uppercase opacity-70">{t.role === 'speaker' ? profile.name : 'Listener'}</p>
-            {t.role === 'speaker' ? (
-              <>
-                <p className="text-[36px] font-extrabold leading-tight">{t.icon && <span aria-hidden>{t.icon} </span>}{t.text}</p>
-                {t.meaningEn && t.meaningEn !== t.text && <p className="text-[24px]">{t.meaningEn}</p>}
-              </>
-            ) : (
-              <>
-                <p className="text-[36px] font-bold leading-tight">{t.translation ?? t.text}</p>
-                {t.translation && <p className="text-[24px] opacity-80">{t.text}</p>}
-              </>
-            )}
+            <p className="text-[16px] font-bold uppercase opacity-70">{x.who === 'me' ? profile.name : 'Them'}</p>
+            <p className="text-[30px] font-bold leading-tight">{x.translation ?? x.text}</p>
+            {x.translation && <p className="text-[20px] opacity-80">{x.text}</p>}
+            {x.heard && <p className="text-[18px] opacity-70">Heard: “{x.heard}”</p>}
           </div>
         ))}
         {turns.length > 0 && (
-          <BigButton variant="secondary" className="mt-2 min-h-20 self-center px-6 text-[26px]" onClick={() => void share()} aria-label="Share transcript">
-            📤 {t('shareTranscript', uiLang)[0] ? `${t('shareTranscript', uiLang)[0]} · ` : ''}Share transcript
-          </BigButton>
+          <button type="button" className="min-h-12 self-center text-[20px] underline opacity-80" onClick={() => void share()}>
+            📤 Share transcript
+          </button>
         )}
-        <div ref={listEnd} />
+        <div ref={end} />
       </main>
 
-      {speakerOpen && (
-        <div className="max-h-[75dvh] shrink-0 overflow-y-auto border-t-4 border-accent bg-ink">
-          <Speak embedded onSaid={onSaid} ttsVolume={callMode ? VOLUME.call : VOLUME.normal} outLang={listenerLang} />
-          <div className="px-5 pb-4">
-            <BigButton variant="secondary" className="w-full" onClick={() => setSpeakerOpen(false)}>
-              <Bilingual k="back" lang={uiLang} />
-            </BigButton>
-          </div>
-        </div>
-      )}
-
-      {!speakerOpen && (
-        <footer className="shrink-0 px-4 pb-4 pt-2">
-          <div className="grid grid-cols-2 gap-3 [&>button]:min-w-0 [&>button]:[overflow-wrap:break-word]">
-            <BigButton className="min-h-24 px-2 text-[28px]" onClick={() => {
-              setCaptioning(false);
-              rec.cancel();
-              setSpeakerOpen(true);
-            }}>
-              🗣️ <Bilingual k="speakerTalks" lang={uiLang} />
-            </BigButton>
-            <BigButton
-              variant={listening || captioning ? 'danger' : 'secondary'}
-              className="min-h-24 px-2 text-[28px]"
-              disabled={rec.state === 'processing' && !callMode}
-              onClick={onReply}
-            >
-              {listening || captioning ? (
-                <span>
-                  {captioning ? '⏹ ' : ''}
-                  <Bilingual k={listening ? 'listening' : 'stop'} lang={uiLang} />
-                </span>
-              ) : (
-                <span>
-                  👂 <Bilingual k="reply" lang={uiLang} />
-                </span>
-              )}
-            </BigButton>
-          </div>
-        </footer>
-      )}
+      <footer className="shrink-0 px-4 pb-4 pt-2">
+        {note && <p className="mb-2 text-center text-[20px] opacity-85">{note}</p>}
+        <BigButton
+          variant={replying ? 'danger' : 'primary'}
+          className="min-h-28 w-full text-[34px]"
+          disabled={reply.state === 'processing' || (busy && !replying)}
+          onClick={onReply}
+        >
+          {replying ? '⏹ Done' : busy ? '…' : '🎤 Reply'}
+        </BigButton>
+      </footer>
       <Toast text={toast} onDone={() => setToast(null)} />
     </div>
   );

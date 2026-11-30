@@ -150,6 +150,23 @@ habitual slurred forms each). First-guess accuracy:
 
 ## Using it
 
+**Simple by design:** one big **Tap and speak** button. Under it are **Quick phrases** (one-tap picture cards),
+**Call** and **SOS**, then small links to *Train my voice*, *Progress* and *Settings*, and a short **💡 Try
+saying…** list. The app's voice is the speaker's voice: it says only what the speaker means. Errors and prompts
+("say it again", card lists, reminders) are shown on screen, never read aloud. The only exception is the health
+check-in questions.
+
+**Broken speech → full sentences** (built in, no key): about 20 everyday needs (water, food, sleep, toilet,
+medicine, cold, blanket, hot, fan, TV, light, family, doctor, sit, lie down, outside, home, bath, tea/coffee, thanks)
+are recognised from one keyword in English, Tamil (script or romanised), Hindi or **mixed Tamil + English**. Examples:
+*"sleep me"* → "I want to sleep.", *"thanni venum please"* → "தண்ணி வேணும்.", *"coffee me"* → "I would like some
+coffee, please.", *"TV on"* → "Please turn on the TV." A phrase the speaker taught always wins over the built-in
+sentence. Mixed transcripts are shown with **English words in English** ("தண்ணி வேணும் please", "doctor-ஐ").
+
+**Call** (phone on speaker, or face to face): turn on the small **🔊 Speaker (listening)** switch to see what the
+other person says, captioned and never read aloud. Tap **🎤 Reply**, say it however it comes out, and Vispr Flow says
+one clear sentence out loud in their language, then Speaker listens again.
+
 1. **Setup (caregiver):** describe the speaker by voice or by typing, e.g. *"His name is Murugan, wife Lakshmi, son
    Karthik, speaks Tamil and English, lunch at 1, BP tablet at 8."* Fix anything on the big cards by typing, or tap
    🎤 Say on one card to re-say just that part (only that field changes). Add an emergency contact. Then have the speaker say 10 starter phrases; each becomes a confirmed sample of their voice.

@@ -18,8 +18,8 @@ import { EngineBanner } from '../components/EngineBanner';
 import { ContextChip } from '../components/ContextChip';
 import { LangMenu } from '../components/LangMenu';
 import { ListeningRing, type RingMode } from '../components/ListeningRing';
-import { loadRecent, pushRecent, RecentPhrases, type RecentItem } from '../components/RecentPhrases';
-import { sendOrQueue } from '../offline';
+import { loadRecent, pushRecent, type RecentItem } from '../components/RecentPhrases';
+import { TrySaying } from '../components/TrySaying';
 import { MicHelp } from '../components/MicHelp';
 import { ReasoningPanel } from '../components/ReasoningPanel';
 import { Toast } from '../components/Toast';
@@ -62,7 +62,7 @@ type SpeakProps = {
 export type { Said };
 
 export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang }: SpeakProps = {}) {
-  const { profile, uiLang, replyLang: appLang, phrases, refreshPhrases, sessionId, health, go, settings, updateSettings, noteDetection } = useApp();
+  const { profile, uiLang, replyLang: appLang, refreshPhrases, sessionId, health, go, settings, updateSettings, noteDetection } = useApp();
   const replyLang: Lang = outLang ?? appLang;
   /** User tapped the ring while auto-listen was waiting: stay paused until they tap to speak again. */
   const autoPaused = useRef(false);
@@ -84,7 +84,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
     confirmTimer.current = null;
   };
 
-  const [recent, setRecent] = useState<RecentItem[]>(() => (profile ? loadRecent(profile.id) : []));
+  const [, setRecent] = useState<RecentItem[]>(() => (profile ? loadRecent(profile.id) : []));
   const finish = useCallback(
     (said: Said) => {
       failures.current = 0;
@@ -121,8 +121,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
         go('tiles', { rest: true });
         return;
       }
-      // Heard words that aren't a known phrase ≠ didn't hear anything.
-      void speak(say(serverDown ? 'serverDown' : res?.heardText.trim() ? 'notKnownYet' : 'sayAgain', uiLang), uiLang);
+      // Shown, never spoken: the app's voice is the speaker's voice, not a narrator.
       setView({ k: 'retry', res, serverDown });
     },
     [uiLang, go, yesRec],
@@ -184,7 +183,11 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
         const spoken = stt.detected?.lang ?? uiLang;
         if (stt.detected && !embedded) noteDetection(stt.detected);
         setView({ k: 'thinking', heard: stt.text });
-        handle(await api.understandText({ text: stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang, spokenLang: spoken }));
+        const raw = stt.rawText ?? stt.text;
+        const res = await api.understandText({ text: raw, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang, spokenLang: spoken });
+        // Show what was heard with English words in English ("தண்ணி வேணும் please"); decoding used the original.
+        for (const c of res.candidates) if (c.repairedFrom === raw.trim()) c.repairedFrom = stt.text.trim();
+        handle(res);
       } catch (err) {
         // Network failure (offline, server down, timeout) vs a server-side error: both leave the tiles working.
         const network = !navigator.onLine || (err instanceof Error && /fetch|network|abort|timeout/i.test(`${err.name} ${err.message}`));
@@ -200,14 +203,11 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
     const cards = view.cards;
     let alive = true;
     let cycle: ReturnType<typeof setInterval> | null = null;
-    const prompt = cards.map((c) => phraseText(c, uiLang)).join('? ') + '?';
-    void speak(prompt, uiLang, { volume: 0.6 }).then(() => {
-      if (!alive) return;
-      cycle = setInterval(() => {
-        if (yesRec.state !== 'recording') setHighlight((h) => (h + 1) % cards.length);
-      }, CYCLE_MS);
-      if (!fatigue.resting()) void yesRec.start({ autoListen: true });
-    });
+    // Cards are shown, not read aloud: highlight cycles and the speaker's "yes" picks.
+    cycle = setInterval(() => {
+      if (alive && yesRec.state !== 'recording') setHighlight((h) => (h + 1) % cards.length);
+    }, CYCLE_MS);
+    if (!fatigue.resting()) void yesRec.start({ autoListen: true });
     return () => {
       alive = false;
       if (cycle) clearInterval(cycle);
@@ -273,12 +273,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
 
   const listening = rec.state === 'recording' || rec.state === 'armed';
   const ringMode: RingMode = rec.state === 'armed' ? 'armed' : rec.state === 'recording' ? 'recording' : rec.state === 'processing' || view.k === 'thinking' ? 'busy' : 'ready';
-  /** Repeat a recent phrase: spoken now, logged like a tile tap (queued if offline). */
-  const sayRecent = (r: RecentItem) => {
-    void speak(r.texts[replyLang] ?? r.meaningEn, replyLang, { volume: ttsVolume });
-    if (r.phraseId) void sendOrQueue('/api/tile', { profileId: profile.id, phraseId: r.phraseId });
-    setRecent(pushRecent(profile.id, r));
-  };
+
   const onMic = () => {
     if (rec.state === 'armed') {
       autoPaused.current = true; // tap while auto-listen waits = pause it
@@ -526,44 +521,34 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
           </div>
         )}
 
-        {view.k === 'idle' && !embedded && rec.state !== 'recording' && (
-          <button
-            type="button"
-            onClick={() => go('train')}
-            className="flex w-full items-center gap-4 rounded-3xl border-2 border-paper/15 bg-panel px-5 py-4 text-left active:scale-[0.99]"
-          >
-            <span aria-hidden className="text-[40px]">🎓</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[26px] font-bold leading-tight"><Bilingual k="trainVoice" lang={uiLang} /></span>
-              <span className="block text-[20px] opacity-80">
-                {phrases.filter((p) => p.learnedVariants > 0).length} of {phrases.length} phrases know your voice
-              </span>
-              <span className="mt-2 block h-2 overflow-hidden rounded-full bg-panel-2">
-                <span className="block h-full bg-accent" style={{ width: `${(phrases.filter((p) => p.learnedVariants > 0).length / Math.max(1, phrases.length)) * 100}%` }} />
-              </span>
-            </span>
-            <span aria-hidden className="text-[30px]">→</span>
-          </button>
-        )}
-
-        {view.k === 'idle' && !embedded && rec.state !== 'recording' && (
-          <RecentPhrases items={recent} lang={replyLang} uiLang={uiLang} onSay={sayRecent} />
-        )}
-
         {view.k === 'idle' && !embedded && (
-          <nav className="mt-auto grid w-full grid-cols-2 gap-3 [&>button]:min-w-0 [&>button]:px-3 [&>button]:[overflow-wrap:break-word]" aria-label="More">
-            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('tiles')}>
-              🔲 <Bilingual k="tiles" lang={uiLang} />
-            </BigButton>
-            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('conversation')}>
-              💬 <Bilingual k="conversation" lang={uiLang} />
-            </BigButton>
-            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('progress')}>
-              📈 <Bilingual k="progress" lang={uiLang} />
-            </BigButton>
-            <BigButton variant="secondary" className="text-[26px]" onClick={() => go('settings')}>
-              ⚙️ <Bilingual k="settings" lang={uiLang} />
-            </BigButton>
+          <nav className="mt-auto flex w-full flex-col gap-3" aria-label="More">
+            <div className="grid grid-cols-3 gap-2 [&>button]:min-w-0 [&>button]:px-2">
+              <BigButton variant="secondary" className="@container flex-col text-[22px]" onClick={() => go('tiles')}>
+                <span aria-hidden className="block text-[30px]">🔲</span>
+                <span className="block text-[min(22px,15cqi)] leading-tight"><Bilingual k="tiles" lang={uiLang} /></span>
+              </BigButton>
+              <BigButton variant="secondary" className="@container flex-col text-[22px]" onClick={() => go('conversation')}>
+                <span aria-hidden className="block text-[30px]">📞</span>
+                <span className="block text-[min(22px,15cqi)] leading-tight"><Bilingual k="conversation" lang={uiLang} /></span>
+              </BigButton>
+              <BigButton variant="danger" className="@container flex-col text-[22px]" onClick={() => go('emergency', { source: 'sos' })}>
+                <span aria-hidden className="block text-[30px]">🆘</span>
+                <span className="block text-[min(22px,15cqi)] leading-tight">SOS</span>
+              </BigButton>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[20px]">
+              <button type="button" className="min-h-12 underline-offset-4 opacity-85 hover:underline" onClick={() => go('train')}>
+                🎓 {t('trainVoice', uiLang)[0] ?? t('trainVoice', uiLang)[1]}
+              </button>
+              <button type="button" className="min-h-12 underline-offset-4 opacity-85 hover:underline" onClick={() => go('progress')}>
+                📈 {t('progress', uiLang)[0] ?? t('progress', uiLang)[1]}
+              </button>
+              <button type="button" className="min-h-12 underline-offset-4 opacity-85 hover:underline" onClick={() => go('settings')}>
+                ⚙️ {t('settings', uiLang)[0] ?? t('settings', uiLang)[1]}
+              </button>
+            </div>
+            <TrySaying />
           </nav>
         )}
         {noVoice && view.k === 'idle' && !embedded && <p className="text-center text-[20px] opacity-70"><Bilingual k="noVoice" lang={uiLang} /></p>}
