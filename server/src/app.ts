@@ -5,7 +5,6 @@ import { securityHeaders } from './http/security.js';
 import { HttpError } from './http/upload.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { VERSION, config, engines, llmModel } from './config.js';
 import { engineStatus } from './engines/status.js';
 import { db } from './db.js';
@@ -19,8 +18,7 @@ import { conversationRouter } from './routes/conversation.js';
 import { careRouter } from './routes/care.js';
 import { localModelStatus } from './stt/local-whisper.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const clientDist = process.env.CLIENT_DIST ?? path.resolve(here, '../../client/dist');
+const clientDist = config.clientDist;
 
 export const app = express();
 app.disable('x-powered-by');

@@ -266,20 +266,39 @@ Browsers only allow the microphone on `https://` or `localhost`. To use a phone 
   using an HTTPS tunnel of your choice. A tunnel sends the audio through a third party, so use it only if that is
   acceptable for the speaker.
 
-## Optional keys
+## Configuration
 
-Copy `.env.example` to `.env`. Every variable is optional; leave one out and that step uses the local engine.
+Nothing is required: with no `.env`, `docker compose up` runs everything on the local engine. To add a key, copy
+`.env.example` to `.env` and fill in only what you have. Placeholders (`your_…`, `changeme`, empty) count as unset;
+an invalid value is logged at startup (`config_invalid`) and its default is used. The server validates every
+variable with zod in one module (`server/src/config.ts`) and logs a startup summary without secrets.
 
-| Variable | Upgrades | Default when unset |
+| Variable | Default | What it upgrades / controls |
 |---|---|---|
-| `WISPR_API_KEY` | Speech → text via Wispr Flow (with speaker context) | local Whisper |
-| `LLM_PROVIDER` = `gemini` \| `openai`, plus `GEMINI_API_KEY` / `OPENAI_API_KEY` | Hybrid decoder (open-ended sentences, fused with phonetics), LLM setup parsing, listener translation | phonetic decoder, rule-based setup parser, no translation |
-| `SARVAM_API_KEY` | Sarvam's Indian-language voices | built-in Piper voices |
-| `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` (or `TWILIO_API_KEY` + `TWILIO_API_SECRET`) + `TWILIO_FROM` or `TWILIO_MESSAGING_SERVICE_SID` | Emergency SMS to the caregiver | WhatsApp link |
-| `GEMINI_MODEL`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT`, `SARVAM_TTS_MODEL`, `SARVAM_SPEAKER`, `SARVAM_PACE`, `*_TIMEOUT_MS`, `*_API_URL` | Tuning; defaults follow each provider's current docs (`gemini-3.8-flash`, `gpt-6-luna`, `bulbul:v3`) | see `.env.example` |
-| `APP_TIMEZONE`, `DEFAULT_COUNTRY_CODE` | Time-of-day context when the browser doesn't send it; phone-number normalisation | `Asia/Kolkata`, `91` |
-
-Requests to OpenAI set `store: false`.
+| `WISPR_API_KEY` | unset → local Whisper | Speech recognition via Wispr Flow (speaker context, code-mixing) |
+| `WISPR_API_URL`, `WISPR_TIMEOUT_MS` | Flow REST endpoint, `12000` | Wispr endpoint and per-request timeout |
+| `LLM_PROVIDER` | `none` → phonetic decoder | `gemini` or `openai`: AI decoder + sentence repair + setup parsing + listener translation |
+| `GEMINI_API_KEY`, `GEMINI_API_URL`, `GEMINI_MODEL` | unset, v1beta, `gemini-3.8-flash` | Gemini credentials and model |
+| `OPENAI_API_KEY`, `OPENAI_API_URL`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT` | unset, v1, `gpt-6-luna`, `none` | OpenAI credentials and model (requests use `store: false`) |
+| `LLM_TIMEOUT_MS` | `8000` | Per LLM call; on timeout the phonetic result stands |
+| `SARVAM_API_KEY` | unset → Piper voices | Sarvam bulbul voices |
+| `SARVAM_TTS_URL`, `SARVAM_TTS_MODEL`, `SARVAM_SPEAKER`, `SARVAM_PACE`, `SARVAM_TIMEOUT_MS` | API URL, `bulbul:v3`, model default, `0.9`, `8000` | Sarvam tuning |
+| `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` (or `TWILIO_API_KEY` + `TWILIO_API_SECRET`) + `TWILIO_FROM` or `TWILIO_MESSAGING_SERVICE_SID` | unset → WhatsApp link | Emergency SMS to the caregiver |
+| `TWILIO_API_URL`, `TWILIO_TIMEOUT_MS` | 2010-04-01 API, `10000` | Twilio endpoint and timeout |
+| `DEFAULT_COUNTRY_CODE` | `91` | Caregiver numbers typed without a country code |
+| `ENGINE_PING` | `1` | Check each cloud key at startup (3 s each, 5 s total); a rejected key → local engine |
+| `ADMIN_TOKEN` | unset → same-origin / localhost only | Required `X-Admin-Token` for deleting a speaker or restoring a backup (≥ 12 chars) |
+| `TRUST_PROXY` | unset | Express trust-proxy setting when behind a reverse proxy, so rate limits see client IPs |
+| `RATE_LIMIT_SPEECH_PER_MIN`, `RATE_LIMIT_ALERT_PER_MIN`, `RATE_LIMIT_SETUP_PER_MIN` | `60`, `5`, `20` | Requests per minute per IP |
+| `MAX_AUDIO_MB`, `MAX_JSON_KB`, `BACKUP_MAX_MB` | `5`, `100`, `5` | Upload and body size limits |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` (JSON lines on stdout) |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | unset, `production` | Error tracking, only when a DSN is set |
+| `TTS_CACHE_ENTRIES` | `200` | In-memory cache of synthesised phrases (`0` = off) |
+| `PORT`, `DATA_DIR`, `CLIENT_DIST` | `3000`, `/data`, `client/dist` | Server port, SQLite folder, built client |
+| `APP_TIMEZONE` | `Asia/Kolkata` | Time-of-day context when the browser doesn't send its local time |
+| `MODELS_DIR`, `WHISPER_MODEL` | `/models`, `Xenova/whisper-small` | Baked-in local model; change only when rebuilding |
+| `PIPER_VOICE_TA`, `PIPER_VOICE_HI`, `PIPER_VOICE_EN`, `PIPER_SPEAKER_TA`, `PIPER_TIMEOUT_MS` | Tamil google, Hindi pratham, English alba, `0`, `15000` | Piper voices (rebuild to change) |
+| `PIPER_PYTHON`, `PIPER_WORKER`, `PIPER_VOICES_DIR`, `PIPER_VOICES_URL` | image paths, Hugging Face piper-voices | Piper runtime paths; `PIPER_VOICES_URL` is build-time only |
 
 ## Demo data
 
