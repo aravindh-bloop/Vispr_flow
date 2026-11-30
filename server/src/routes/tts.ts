@@ -1,18 +1,28 @@
 import { Router } from 'express';
+import { z } from 'zod';
+import { limits } from '../http/security.js';
+import { body, Lang } from '../http/validate.js';
 import { log } from '../log.js';
 import { speakText } from '../tts/index.js';
 import { TtsError } from '../tts/sarvam.js';
 
 export const ttsRouter = Router();
 
+const TtsBody = z.object({
+  text: z.string().trim().min(1).max(2500),
+  lang: Lang.default('en'),
+  rate: z.coerce.number().min(0.5).max(2).optional(),
+});
+
 /**
  * POST /api/tts { text, lang: ta|hi|en, rate? } → audio/wav.
  * Sarvam when keyed (falls back to Piper on any error); Piper otherwise; 503 only if neither is available.
  */
-ttsRouter.post('/tts', async (req, res, next) => {
-  const text = typeof req.body?.text === 'string' ? req.body.text : '';
-  const lang = typeof req.body?.lang === 'string' && /^(ta|hi|en)$/.test(req.body.lang) ? req.body.lang : 'en';
-  const rate = Number(req.body?.rate) || 1;
+ttsRouter.post('/tts', limits.tts, async (req, res, next) => {
+  const b = body(TtsBody, req, res);
+  if (!b) return;
+  const { text, lang } = b;
+  const rate = b.rate ?? 1;
   const started = Date.now();
   try {
     const { wav, engine } = await speakText(text, lang, rate);

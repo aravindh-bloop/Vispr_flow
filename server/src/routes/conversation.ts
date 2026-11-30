@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { z } from 'zod';
+import { body, OptId, OptLang, params, query, SessionId, text } from '../http/validate.js';
 import { config, engines } from '../config.js';
 import { db } from '../db.js';
 import { daysCsv, computeProgress, type UtteranceRow } from '../progress.js';
@@ -6,9 +8,17 @@ import { repo } from '../services.js';
 import { translate } from '../translate.js';
 import { textsFor } from '../phrase-texts.js';
 
-const LANGS = ['ta', 'hi', 'en'];
-
 export const conversationRouter = Router();
+
+const TurnBody = z.object({
+  sessionId: SessionId,
+  profileId: OptId,
+  role: z.enum(['speaker', 'listener']),
+  text: text(2000).min(1),
+  lang: OptLang,
+  translateTo: OptLang,
+});
+const ProfileQuery = z.object({ profileId: OptId });
 
 /**
  * POST /api/conversation/turn { sessionId, profileId, role: speaker|listener, text, lang?, translateTo? }
@@ -16,27 +26,28 @@ export const conversationRouter = Router();
  * Listener turns are translated into the speaker's language only when an LLM is configured.
  */
 conversationRouter.post('/conversation/turn', async (req, res) => {
-  const b = (req.body ?? {}) as Record<string, unknown>;
-  const sessionId = typeof b.sessionId === 'string' ? b.sessionId.slice(0, 100) : '';
-  const role = b.role === 'speaker' || b.role === 'listener' ? b.role : null;
-  const text = typeof b.text === 'string' ? b.text.trim().slice(0, 2000) : '';
-  const profileId = Number(b.profileId) || repo.defaultProfileId();
-  if (!sessionId || !role || !text || !profileId) return res.status(400).json({ ok: false, error: 'bad_turn' });
+  const b = body(TurnBody, req, res);
+  if (!b) return;
+  const { sessionId, role, text } = b;
+  const profileId = b.profileId ?? repo.defaultProfileId();
+  if (!profileId) return res.status(404).json({ ok: false, error: 'no_profile' });
 
   const id = Number(
     db.prepare('INSERT INTO conversation_turns (profile_id, session_id, role, text) VALUES (?, ?, ?, ?)').run(profileId, sessionId, role, text).lastInsertRowid,
   );
-  const from = typeof b.lang === 'string' && LANGS.includes(b.lang) ? b.lang : 'en';
-  const to = typeof b.translateTo === 'string' && LANGS.includes(b.translateTo) ? b.translateTo : null;
+  const from = b.lang ?? 'en';
+  const to = b.translateTo ?? null;
   const translation = role === 'listener' && to && to !== from && engines.decoder === 'hybrid' ? await translate(text, from, to) : null;
   res.json({ ok: true, id, translation, translationAvailable: engines.decoder === 'hybrid' });
 });
 
 /** GET /api/conversation/:sessionId — the transcript. */
 conversationRouter.get('/conversation/:sessionId', (req, res) => {
+  const pr = params(z.object({ sessionId: SessionId }), req, res);
+  if (!pr) return;
   const turns = db
     .prepare('SELECT id, role, text, created_at AS createdAt FROM conversation_turns WHERE session_id = ? ORDER BY id')
-    .all(req.params.sessionId);
+    .all(pr.sessionId);
   res.json({ ok: true, turns });
 });
 
@@ -51,7 +62,9 @@ function progressFor(profileId: number) {
 
 /** GET /api/progress?profileId= — clarity today, 14-day series, learning curve, learned count, needs practice. */
 conversationRouter.get('/progress', (req, res) => {
-  const profileId = Number(req.query.profileId) || repo.defaultProfileId();
+  const q = query(ProfileQuery, req, res);
+  if (!q) return;
+  const profileId = q.profileId ?? repo.defaultProfileId();
   if (!profileId || !repo.getProfile(profileId)) return res.status(404).json({ ok: false, error: 'no_profile' });
   const p = progressFor(profileId);
 
@@ -83,7 +96,9 @@ conversationRouter.get('/progress', (req, res) => {
 
 /** GET /api/progress.csv?profileId= — daily stats for a therapist's spreadsheet. */
 conversationRouter.get('/progress.csv', (req, res) => {
-  const profileId = Number(req.query.profileId) || repo.defaultProfileId();
+  const q = query(ProfileQuery, req, res);
+  if (!q) return;
+  const profileId = q.profileId ?? repo.defaultProfileId();
   if (!profileId || !repo.getProfile(profileId)) return res.status(404).json({ ok: false, error: 'no_profile' });
   res.type('text/csv').attachment(`vispr-flow-progress-${profileId}.csv`).send(daysCsv(progressFor(profileId).days));
 });

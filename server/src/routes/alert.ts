@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import { z } from 'zod';
+import { limits } from '../http/security.js';
+import { body, Id, IdParam, OptHHMM, OptId, params, text } from '../http/validate.js';
 import { db } from '../db.js';
 import { alertMessage, sendSms, smsEnabled, toE164, whatsappLink, type Location } from '../emergency.js';
 import { withFallback } from '../engines/fallback.js';
@@ -8,12 +11,22 @@ import { repo, localMinutes } from '../services.js';
 
 type ProfileRow = { id: number; name: string; caregiver_name: string | null; caregiver_phone: string | null; family_json: string };
 
-function parseLocation(v: unknown): Location | null {
-  const l = v as { lat?: unknown; lng?: unknown; accuracy?: unknown } | null;
-  if (!l || typeof l.lat !== 'number' || typeof l.lng !== 'number') return null;
-  if (Math.abs(l.lat) > 90 || Math.abs(l.lng) > 180) return null;
-  return { lat: l.lat, lng: l.lng, accuracy: typeof l.accuracy === 'number' ? l.accuracy : undefined };
-}
+const LocationSchema = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy: z.number().nonnegative().optional() });
+
+const AlertBody = z.object({
+  profileId: OptId,
+  phraseText: text(300).optional(),
+  meaningEn: text(300).nullish(),
+  /** Triage paragraph for the caregiver. */
+  summary: text(1200).nullish(),
+  location: LocationSchema.nullish(),
+  cancelled: z.boolean().optional(),
+  /** ISO time from an offline-queued alert. */
+  at: z.string().max(40).optional(),
+  localTime: OptHHMM,
+});
+
+const TileBody = z.object({ profileId: Id, phraseId: Id, at: z.string().max(40).optional() });
 
 function caregiverOf(p: ProfileRow): string {
   if (p.caregiver_name) return p.caregiver_name;
@@ -41,18 +54,19 @@ export const alertRouter = Router();
  * cancelled=true logs a false alarm (cancelled during the countdown). Otherwise delivers:
  * SMS via Twilio when configured with a caregiver phone, else "simulated" + WhatsApp link.
  */
-alertRouter.post('/alert', async (req, res) => {
-  const b = (req.body ?? {}) as Record<string, unknown>;
-  const profileId = Number(b.profileId) || repo.defaultProfileId();
+alertRouter.post('/alert', limits.alert, async (req, res) => {
+  const b = body(AlertBody, req, res);
+  if (!b) return;
+  const profileId = b.profileId ?? repo.defaultProfileId();
   const p = profileId ? (db.prepare('SELECT id, name, caregiver_name, caregiver_phone, family_json FROM profiles WHERE id = ?').get(profileId) as ProfileRow | undefined) : undefined;
-  const phraseText = typeof b.phraseText === 'string' && b.phraseText.trim() ? b.phraseText.trim().slice(0, 300) : 'Emergency';
+  const phraseText = b.phraseText || 'Emergency';
   if (!p) return res.status(404).json({ ok: false, error: 'no_profile' });
 
-  const location = parseLocation(b.location);
+  const location: Location | null = b.location ?? null;
   const minutes = localMinutes(b.localTime);
   const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  const summary = typeof b.summary === 'string' && b.summary.trim() ? b.summary.trim().slice(0, 1200) : null;
-  const message = alertMessage({ speakerName: p.name, phraseText, meaningEn: typeof b.meaningEn === 'string' ? b.meaningEn : null, location, time, summary });
+  const summary = b.summary || null;
+  const message = alertMessage({ speakerName: p.name, phraseText, meaningEn: b.meaningEn ?? null, location, time, summary });
   const phone = toE164(p.caregiver_phone);
   const whatsappUrl = whatsappLink(phone, message);
   const caregiverName = caregiverOf(p);
@@ -100,7 +114,9 @@ alertRouter.post('/alert', async (req, res) => {
 
 /** POST /api/alert/:id/cancel — false alarm. */
 alertRouter.post('/alert/:id/cancel', (req, res) => {
-  const id = Number(req.params.id);
+  const pr = params(IdParam, req, res);
+  if (!pr) return;
+  const { id } = pr;
   const r = db.prepare("UPDATE alerts SET status = 'cancelled', resolved_at = datetime('now') WHERE id = ?").run(id);
   if (!r.changes) return res.status(404).json({ ok: false, error: 'no_alert' });
   log.info('alert_cancelled', { id });
@@ -109,10 +125,10 @@ alertRouter.post('/alert/:id/cancel', (req, res) => {
 
 /** POST /api/tile { profileId, phraseId, at? } — a tile tap: logged as a picked utterance, use_count++. */
 alertRouter.post('/tile', (req, res) => {
-  const b = (req.body ?? {}) as Record<string, unknown>;
-  const profileId = Number(b.profileId);
-  const phraseId = Number(b.phraseId);
-  const phrase = profileId ? repo.listPhrases(profileId).find((x) => x.id === phraseId) : undefined;
+  const b = body(TileBody, req, res);
+  if (!b) return;
+  const { profileId, phraseId } = b;
+  const phrase = repo.listPhrases(profileId).find((x) => x.id === phraseId);
   if (!phrase) return res.status(400).json({ ok: false, error: 'unknown_phrase' });
   const createdAt = clientTimestamp(b.at);
   const id = Number(

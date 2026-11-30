@@ -20,11 +20,29 @@ export type Health = {
 export type Stage = 'stt' | 'decoder' | 'tts' | 'alerts';
 export type StageStatus = { engine: string; cloud: boolean; reason: string; fallback?: { at: string; reason: string; message: string } };
 
+const ADMIN_TOKEN_KEY = 'vf.adminToken';
+
+/** With ADMIN_TOKEN set on the server, deleting a speaker or restoring a backup asks for it once per session. */
+function withAdminToken(init: RequestInit | undefined, token: string): RequestInit {
+  const headers = new Headers(init?.headers);
+  headers.set('X-Admin-Token', token);
+  return { ...init, headers };
+}
+
 async function request<T>(url: string, init?: RequestInit, timeoutMs = 10_000): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    const saved = sessionStorage.getItem(ADMIN_TOKEN_KEY);
+    let res = await fetch(url, { ...(saved ? withAdminToken(init, saved) : init), signal: ctrl.signal });
+    if (res.status === 401) {
+      const body = (await res.clone().json().catch(() => ({}))) as { error?: string };
+      const token = body.error === 'admin_token_required' ? window.prompt('This action needs the admin token (ADMIN_TOKEN on the server):') : null;
+      if (token) {
+        sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+        res = await fetch(url, { ...withAdminToken(init, token), signal: ctrl.signal });
+      }
+    }
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
       throw new Error(body.detail ?? body.error ?? `${init?.method ?? 'GET'} ${url} failed: ${res.status}`);

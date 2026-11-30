@@ -115,6 +115,26 @@ export const config = {
    */
   enginePing: !/^(0|false|off|no)$/i.test(str('ENGINE_PING') ?? ''),
 
+  // ---- Security ----
+  /**
+   * Optional. When set, destructive endpoints (delete a speaker, restore a backup) require the header
+   * `X-Admin-Token: <value>`. When unset they accept only same-origin requests from the app, or localhost.
+   */
+  adminToken: str('ADMIN_TOKEN'),
+  /** Express "trust proxy": set when behind a reverse proxy (e.g. 1, loopback) so rate limits see client IPs. */
+  trustProxy: str('TRUST_PROXY'),
+  /** Requests per minute per IP. Normal use is far below these. */
+  rateLimits: {
+    speech: num('RATE_LIMIT_SPEECH_PER_MIN', 60, 1, 10_000),
+    alert: num('RATE_LIMIT_ALERT_PER_MIN', 5, 1, 1000),
+    setup: num('RATE_LIMIT_SETUP_PER_MIN', 20, 1, 1000),
+  },
+  /** Largest accepted audio upload (16 kHz mono PCM16: 5 MB ≈ 2.7 minutes). */
+  maxAudioBytes: num('MAX_AUDIO_MB', 5, 1, 25) * 1024 * 1024,
+  /** Largest JSON body; backups (restore) get BACKUP_MAX_MB. */
+  maxJsonBytes: num('MAX_JSON_KB', 100, 10, 10_000) * 1024,
+  maxBackupBytes: num('BACKUP_MAX_MB', 5, 1, 100) * 1024 * 1024,
+
   /** Used for time-of-day context when the client doesn't send its local time. */
   timezone: validTimezone(str('APP_TIMEZONE')) ?? 'Asia/Kolkata',
 } as const;
