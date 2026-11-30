@@ -18,7 +18,7 @@
     "load-test": "tsx scripts/load-test.ts"
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.5.0",
+    "@huggingface/transformers": "^4.3.2",
     "@sentry/node": "^10.78.0",
     "better-sqlite3": "^11.8.0",
     "express": "^4.21.2",
