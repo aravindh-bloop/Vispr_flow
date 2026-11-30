@@ -184,9 +184,18 @@ const hit = (w: string, k: string) => w === k || ((NON_ASCII.test(k) ? k.length 
 export const MAX_INTENT_WORDS = 6;
 
 /** The one everyday intent in a short utterance, or null (none, or two different intents = ambiguous). */
+/** Hardcoded on request: "water cold me" (water + cold, any order) → one proper sentence. */
+const COLD_WATER: Intent = {
+  id: 'cold-water',
+  keys: [],
+  say: { en: 'Please give me cold water.', ta: 'தயவுசெய்து குளிர்ந்த தண்ணி கொடுங்க.', hi: 'कृपया मुझे ठंडा पानी दीजिए।' },
+};
+const isColdWater = (w: string[]) => w.includes('water') && w.includes('cold');
+
 export function matchIntent(heard: string): { intent: Intent; sentence: (lang: RepairLang) => string } | null {
   const w = words(heard);
   if (!w.length || w.length > MAX_INTENT_WORDS) return null;
+  if (isColdWater(w)) return { intent: COLD_WATER, sentence: (lang) => COLD_WATER.say[lang] };
   const found = INTENTS.filter((i) => w.some((x) => i.keys.some((k) => hit(x, k))));
   // "family" keys include "call": prefer the more specific doctor intent when both match ("call doctor").
   const specific = found.length > 1 && found.some((i) => i.id === 'doctor') ? found.filter((i) => i.id !== 'family') : found;
