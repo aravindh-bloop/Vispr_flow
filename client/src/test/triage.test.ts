@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideMode, type Detected } from '../../client/src/language';
+import { decideMode, type Detected } from '../language';
 import {
   nextStep,
   parseArea,
@@ -10,7 +10,7 @@ import {
   summaryText,
   triggerOf,
   type TriageState,
-} from '../../client/src/triage';
+} from '../triage';
 
 describe('triage branches', () => {
   it('pain: where → how bad → (< 7) decide', () => {

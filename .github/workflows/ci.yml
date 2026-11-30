@@ -58,7 +58,7 @@ jobs:
       - run: npm audit --audit-level=high
 
   docker:
-    name: Docker build (no push)
+    name: Docker build, smoke test, browser e2e + a11y
     runs-on: ubuntu-latest
     needs: check
     steps:
@@ -82,3 +82,24 @@ jobs:
           curl -sf localhost:3000/api/health | grep -q '"ok":true'
           curl -s -H 'content-type: application/json' -d '{"text":"hello","lang":"en"}' -o /dev/null -w '%{http_code}\n' localhost:3000/api/tts | grep -q 200
           docker logs vf 2>&1 | grep engine_check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install e2e tools (Playwright Chromium, ffmpeg)
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Browser journeys + accessibility (axe, WCAG 2.1 AA)
+        env:
+          BASE_URL: http://localhost:3000
+        run: npx playwright test
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results

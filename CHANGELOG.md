@@ -2,6 +2,12 @@
 
 Hackathon build, summarised by phase. Dates 2026-11-28 to 2026-11-30.
 
+## 0.3.1 — Evaluation pass
+- Zero lint warnings: every function under complexity 15 (screens split into hooks + view components).
+- The one-off "water cold me" rule became a general temperature + drink/food rule (en/ta/hi).
+- Playwright browser journeys and an axe-core accessibility scan run in CI against the Docker image.
+- Client tests 6 → 43; server route tests in-process; coverage thresholds raised; Dependabot and CodeQL.
+
 ## 0.3.0 — Hardening pass
 - **Engines:** startup resolver, per-stage local/cloud interfaces, runtime fallback with banner, Wispr retry rules, contract and parity tests.
 - **Security:** helmet CSP, rate limits, upload caps, zod on every route, admin guard, request IDs, `SECURITY.md`.

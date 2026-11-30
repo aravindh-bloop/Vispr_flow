@@ -5,3 +5,6 @@ docs/*.csv
 package-lock.json
 client/public
 *.md
+e2e/.audio
+playwright-report
+test-results

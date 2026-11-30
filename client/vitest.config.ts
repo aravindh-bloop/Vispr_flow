@@ -12,6 +12,8 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/test/**', 'src/**/*.test.{ts,tsx}', 'src/main.tsx'],
       reporter: ['text-summary', 'json-summary', 'lcov'],
+      // Measured 2026-11-30: 43.1 % lines. Screens are also covered by the Playwright journeys (e2e/).
+      thresholds: { lines: 40 },
     },
   },
 });

@@ -38,21 +38,23 @@ is claimed: these are rule tests.
 
 ## Tests and coverage (2026-11-30)
 
-312 server tests + 6 client tests, run in CI on Node 20.
+304 server + 43 client unit tests (Vitest), and 12 Playwright browser tests against the Docker image, all in CI on
+Node 20. The browser tests drive the real app with a fake microphone playing speech made by the app's own voice:
+demo speaker, English and Tamil spoken back, broken speech repaired, call mode, quick phrases, triage, SOS cancel, and
+an axe-core WCAG 2.1 A/AA scan of six screens (0 serious or critical violations).
 
-| Area | Lines covered |
-|---|---|
-| decoder | 87.6% |
-| bandit | 94.2% |
-| learning | 88.2% |
-| engines (resolver, fallback) | 99.0% |
-| understand, repair, intents, migrate | 98.6–100% |
-| http (security layer) | 95.6% |
-| stt | 56.2% (Whisper itself is mocked) |
-| tts | 34.1% (Piper process is mocked) |
-| routes | 29.2% (checked by HTTP tests and browser runs, not counted here) |
-| **server overall** | **74.9%** |
-| **client overall** | **24.8%** (6 tests; the screens are verified by Playwright runs outside CI) |
+| Area | Lines covered | Threshold in CI |
+|---|---|---|
+| decoder | 93.7% | 90% |
+| bandit | 96.5% | 95% |
+| learning | 88.3% | 85% |
+| routes (HTTP, in-process) | 76.8% | 75% |
+| engines (resolver, fallback) | 96.1% | — |
+| http (security layer) | 86.7% | — |
+| stt | 55.0% (Whisper itself is mocked; real STT runs in the browser tests) | — |
+| tts | 51.3% (Piper process is mocked; real voices run in the browser tests) | — |
+| **server overall** | **84.8%** (branches 72.7%) | 80% |
+| **client overall** | **45.4%** (every screen renders; triage → emergency flow; API client) | 40% |
 
 ## Latency (this laptop, 16 cores, container with 3 GB memory)
 

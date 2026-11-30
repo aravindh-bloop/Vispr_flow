@@ -1,8 +1,9 @@
 # Vispr Flow
 
 [![CI](https://github.com/aravindh-bloop/Vispr_flow/actions/workflows/ci.yml/badge.svg)](https://github.com/aravindh-bloop/Vispr_flow/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-318%20passing-brightgreen)
-![coverage](https://img.shields.io/badge/coverage%20(server%20lines)-74.9%25-yellowgreen)
+![tests](https://img.shields.io/badge/tests-347%20unit%20%2B%2012%20e2e-brightgreen)
+![coverage](https://img.shields.io/badge/coverage%20(server%20lines)-84.8%25-green)
+![a11y](https://img.shields.io/badge/axe%20WCAG%202.1%20AA-0%20serious-brightgreen)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **Voice-first communication for people with dysarthria** (slow, slurred or broken speech after a stroke, or with
@@ -114,7 +115,7 @@ error (timeout, bad key, refusal, invalid output) falls back to it for that requ
   is trimmed before Whisper and runaway repeats are collapsed (Whisper otherwise loops on long silent tails).
 - **Offline:** a service worker caches the app shell and IndexedDB caches the phrase bank. Tile taps and alerts are
   queued and synced on reconnect.
-- **Tested:** 312 server and 6 client tests (`npm test`), covering the decoder, bandit, fusion and medical cap, the parsers, WAV
+- **Tested:** 304 server and 43 client tests (`npm test`) plus 12 Playwright browser tests (`npm run test:e2e`), covering the decoder, bandit, fusion and medical cap, the parsers, WAV
   round trip, the request contracts for every cloud API, progress metrics, and offline alert parity. End-to-end runs in
   headless Chromium with a fake microphone.
 
@@ -354,7 +355,7 @@ docs/     ARCHITECTURE, DECISIONS, EVALUATION, build-report, bandit CSVs, demo s
 |---|---|
 | Whisper small vs base, Tamil character errors | 10–13% vs 21–26% (synthetic speech) |
 | Bandit, severe speech, first-guess accuracy | 76% → 88% with learning; auto-speak precision ≥ 99.4% (simulated) |
-| Tests | 312 server + 6 client; server lines 74.9% (decoder 87.6%, bandit 94.2%, learning 88.2%) |
+| Tests | 304 server + 43 client unit tests, 12 browser tests (journeys + axe accessibility) in CI; server lines 84.8% (decoder 93.7%, bandit 96.5%, routes 76.8%), client 45.4% |
 | Latency (local, no keys) | ~3 s speech → text, decode ~2 ms, voice 1.1–1.7 s new / 2 ms cached |
 | Load (2 CPUs) | understand 167 req/s, p95 69 ms; cached voice 1026 req/s |
 | `npm audit` | 0 vulnerabilities |
@@ -367,7 +368,7 @@ Details, methods and caveats: [docs/EVALUATION.md](docs/EVALUATION.md). Cloud en
 - Whisper's language detection misreads accented Tamil as English, so the app decodes in the selected language; auto-switching is opt-in and experimental.
 - Local speech recognition takes ~3 s per utterance on CPU; new voice text takes 1–2 s (Tamil up to 3 s). Piper handles one request at a time.
 - Reminders work only while the app is open (no push notifications). No user accounts: anyone who can reach the app can use every speaker (set `ADMIN_TOKEN` and a proxy for shared use).
-- The Hindi voice is non-commercial (see licenses). The client has 6 tests (24.8% lines); screens are checked by browser runs outside CI.
+- The Hindi voice is non-commercial (see licenses). Browser tests use synthetic speech from the app's own voice, so they prove the pipeline, not accuracy on real dysarthric speech.
 - The triage is a check-in aid, **not a medical assessment**.
 
 ## Roadmap

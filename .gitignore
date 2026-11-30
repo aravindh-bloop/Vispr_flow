@@ -8,3 +8,6 @@ models/
 .DS_Store
 *.tsbuildinfo
 coverage
+e2e/.audio
+playwright-report
+test-results

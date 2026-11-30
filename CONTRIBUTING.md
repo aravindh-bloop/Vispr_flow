@@ -19,6 +19,7 @@ npm run typecheck      # server + client
 npm test               # server (Vitest) + client (Vitest + Testing Library)
 npm run test:coverage  # with thresholds for decoder, bandit, learning
 npm run build
+npm run test:e2e        # Playwright journeys + axe, against a running app (BASE_URL, CHROMIUM_PATH)
 npm audit --audit-level=high
 ```
 

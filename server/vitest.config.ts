@@ -12,11 +12,12 @@ export default defineConfig({
       include: ['src/**/*.ts'],
       reporter: ['text-summary', 'json-summary', 'lcov'],
       thresholds: {
-        // Measured 2026-11-30: decoder 87.6 %, bandit 94.2 %, learning 88.2 %, overall 74.9 % (lines).
-        'src/decoder/**': { lines: 85 },
-        'src/bandit/**': { lines: 90 },
+        // Measured 2026-11-30: decoder 93.7 %, bandit 96.5 %, learning 88.3 %, routes 76.8 %, overall 84.8 % (lines).
+        'src/decoder/**': { lines: 90 },
+        'src/bandit/**': { lines: 95 },
         'src/learning.ts': { lines: 85 },
-        lines: 70,
+        'src/routes/**': { lines: 75 },
+        lines: 80,
       },
     },
   },
