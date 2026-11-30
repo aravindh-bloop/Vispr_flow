@@ -122,7 +122,8 @@ describe('LLM repair in the pipeline', () => {
     const s = freshSpeaker();
     const repairer = scripted({ heardLanguage: 'Lakshmi, please give me hot coffee.', listenerLanguage: 'x', english: 'Lakshmi, please give me hot coffee.' });
     const r = await understand({ ...s, repairer }, { profileId: s.profileId, heardText: 'coffee me', localMinutes: AFTERNOON, spokenLang: 'en', replyLang: 'en' });
-    expect(r.candidates[0]).toMatchObject({ text: 'Please give me coffee.', repairBy: 'rule' });
+    // Keyless result stands (here the everyday "coffee" intent), not the AI's added name and "hot".
+    expect(r.candidates[0]).toMatchObject({ text: 'I would like some coffee, please.', repairBy: 'rule' });
   });
   it('the model is not asked when a saved phrase already fits', async () => {
     const s = freshSpeaker();

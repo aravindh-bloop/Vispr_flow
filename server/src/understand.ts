@@ -10,6 +10,7 @@ import type { PhraseRecord, ProfileRecord, Repo } from './decoder/types.js';
 import { log } from './log.js';
 import { textsFor, type PhraseTexts } from './phrase-texts.js';
 import { isNoiseTranscript, looksLikeLoop } from './stt/postprocess.js';
+import { matchIntent } from './intents.js';
 import { acceptLlmRepair, phraseBankMatch, ruleRepair, scriptLang, type LlmRepairer, type RepairLang } from './repair.js';
 
 export type UnderstandDeps = { repo: Repo; arms: ArmStore; rng?: Rng; llm?: LlmDecoder | null; repairer?: LlmRepairer | null };
@@ -261,6 +262,25 @@ function finalize(deps: UnderstandDeps, args: UnderstandArgs, prep: Prepared, fu
       const base = candidates.find((c) => c.phraseId === bank.phrase.id) ?? phraseCandidate(bank.phrase, 0);
       const card: ApiCandidate = { ...base, text: bank.sentence, texts: { ...base.texts, [lang]: bank.sentence }, repairedFrom: args.heardText.trim(), repairBy: 'phrase' };
       candidates = [card, ...candidates.filter((c) => c.phraseId !== bank.phrase.id && !c.freeText && c.confidence >= AS_HEARD.ALTERNATIVE_MIN_CONF).slice(0, AS_HEARD.ALTERNATIVES)];
+      route = 'say';
+    }
+  }
+
+  // Step 1b — everyday intents: broken speech in any of the three languages (or mixed), one keyword is enough
+  // ("sleep me", "thanni venum please", "TV podu") → one complete sentence in the listener's language.
+  // Never over: a form the speaker taught (their own phrase wins), or a medical reading capped for confirmation.
+  const taught = result.candidates[0]?.match.kind === 'variant' && result.candidates[0].match.rawSimilarity >= AS_HEARD.LEARNED_FORM_SIM;
+  if (route !== 'say' && route !== 'speak' && !background && !emergency && !taught && !candidates[0]?.medicalCapped && clearSpeech(args.heardText)) {
+    const m = matchIntent(args.heardText);
+    if (m) {
+      const out = repairLang(args.replyLang ?? args.spokenLang, args.heardText);
+      const bankPhrase = m.intent.phrase ? phrases.find((p) => p.meaningEn.toLowerCase() === m.intent.phrase!.toLowerCase()) : undefined;
+      const base = bankPhrase ? candidates.find((c) => c.phraseId === bankPhrase.id) ?? phraseCandidate(bankPhrase, 0) : null;
+      const sentence = m.sentence(out);
+      const card: ApiCandidate = base
+        ? { ...base, text: sentence, texts: { ...base.texts, [out]: sentence }, repairedFrom: args.heardText.trim(), repairBy: 'phrase' }
+        : repairedCandidate(sentence, args.heardText, out, 'rule', m.sentence('en'));
+      candidates = [card, ...candidates.filter((c) => c.phraseId !== card.phraseId && !c.freeText && c.confidence >= AS_HEARD.ALTERNATIVE_MIN_CONF).slice(0, AS_HEARD.ALTERNATIVES)];
       route = 'say';
     }
   }

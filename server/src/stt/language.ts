@@ -71,3 +71,45 @@ export function detectionFromText(text: string, fallback: SpokenLang): Detection
   const probs = { ta: lang === 'ta' ? 1 : 0, hi: lang === 'hi' ? 1 : 0, en: lang === 'en' ? 1 : 0 };
   return { lang, prob: 1, probs, mixed: isTanglish(text) };
 }
+
+/** English loanwords as Whisper writes them in Tamil script → English, for display ("டாக்டர்" → "doctor"). */
+const LOAN_EN: Record<string, string> = {
+  'டாக்டர்': 'doctor', 'காபி': 'coffee', 'டிவி': 'TV', 'போன்': 'phone', 'கோல்': 'call', 'பாத்ரூம்': 'bathroom',
+  'டாய்லெட்': 'toilet', 'ஹாஸ்பிடல்': 'hospital', 'ஹாஸ்பிட்டல்': 'hospital', 'டேப்லெட்': 'tablet', 'டேப்லட்': 'tablet',
+  'மெடிசின்': 'medicine', 'லைட்': 'light', 'ஃபேன்': 'fan', 'ஓகே': 'okay', 'ஓக்கே': 'okay', 'சாரி': 'sorry', 'ப்ளீஸ்': 'please',
+  'பிளீஸ்': 'please', 'தேங்க்ஸ்': 'thanks', 'பெயின்': 'pain', 'ஹெட்': 'head', 'பிபி': 'BP', 'சுகர்': 'sugar', 'டைம்': 'time',
+  'வாட்டர்': 'water', 'லஞ்ச்': 'lunch', 'டின்னர்': 'dinner', 'மொபைல்': 'mobile', 'நியூஸ்': 'news', 'பஸ்': 'bus', 'நர்ஸ்': 'nurse',
+  'எமர்ஜென்சி': 'emergency', 'ஹெல்ப்': 'help', 'வெயிட்': 'wait', 'ஸ்டாப்': 'stop', 'ஃபீவர்': 'fever', 'ஜூஸ்': 'juice',
+  'பிஸ்கட்': 'biscuit', 'பிரெட்': 'bread', 'டெஸ்ட்': 'test', 'ரிப்போர்ட்': 'report', 'ஆபீஸ்': 'office',
+};
+
+/** A suffix cut from a Tamil word starts with a vowel sign or virama: make it a standalone vowel ("ை" → "ஐ"). */
+const VOWEL_SIGN: Record<string, string> = { 'ா': 'ஆ', 'ி': 'இ', 'ீ': 'ஈ', 'ு': 'உ', 'ூ': 'ஊ', 'ெ': 'எ', 'ே': 'ஏ', 'ை': 'ஐ', 'ொ': 'ஒ', 'ோ': 'ஓ', 'ௌ': 'ஔ' };
+function tamilSuffix(sfx: string): string {
+  if (sfx.startsWith('்')) return sfx.slice(1);
+  const first = sfx[0];
+  return VOWEL_SIGN[first] ? VOWEL_SIGN[first] + sfx.slice(1) : sfx;
+}
+
+/**
+ * Mixed Tamil + English for display: English words in English, Tamil words in Tamil. Whisper (in Tamil mode)
+ * writes English loanwords in Tamil script; known ones are shown in English, keeping a Tamil case suffix
+ * ("டாக்டரை" → "doctor-ஐ"). Unknown words are left as they are. Display only; decoding uses the original.
+ */
+export function englishLoanwords(text: string): string {
+  return text
+    .split(/(\s+)/)
+    .map((tok) => {
+      const m = tok.match(/^([஀-௿]+)(\W*)$/u);
+      if (!m) return tok;
+      const [, word, punct] = m;
+      for (const [ta, en] of Object.entries(LOAN_EN)) {
+        if (word === ta) return en + punct;
+        // Tamil stems drop the final virama before a suffix: டாக்டர் + ஐ → டாக்டரை.
+        const stem = ta.endsWith('்') ? ta.slice(0, -1) : ta;
+        if (word.startsWith(stem) && word.length > stem.length && word.length - stem.length <= 3) return `${en}-${tamilSuffix(word.slice(stem.length))}${punct}`;
+      }
+      return tok;
+    })
+    .join('');
+}

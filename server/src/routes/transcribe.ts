@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { englishLoanwords } from '../stt/language.js';
 import { WavError } from '../audio/wav.js';
 import { buildSttContext } from '../stt/context.js';
 import { transcribe } from '../stt/index.js';
@@ -25,7 +26,9 @@ transcribeRouter.post('/transcribe', upload.single('audio'), async (req, res, ne
     const auto = lang?.[0] === 'auto';
     const ctx = { ...buildSttContext(profileId, sessionId, auto ? undefined : lang), detect: auto };
     const r = await transcribe(new Uint8Array(req.file.buffer), ctx);
-    res.json({ ok: true, text: r.text, engine: r.engine, ms: r.ms, fellBack: r.fellBack, detected: r.detected ?? null });
+    // Tamil speech: English loanwords shown in English (display); `rawText` is what the decoder should use.
+    const display = r.detected?.lang === 'ta' ? englishLoanwords(r.text) : r.text;
+    res.json({ ok: true, text: display, rawText: r.text, engine: r.engine, ms: r.ms, fellBack: r.fellBack, detected: r.detected ?? null });
   } catch (err) {
     if (err instanceof WavError) return res.status(400).json({ ok: false, error: 'bad_audio', detail: err.message });
     if (err instanceof SttError) {
