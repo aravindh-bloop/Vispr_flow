@@ -31,6 +31,7 @@ export const BANDIT = {
 
 export type Posterior = { alpha: number; beta: number; mean: number; pulls: number };
 
+/** Beta posterior for a phrase in a context, blended with its global arm when the context has little data. */
 export function posterior(store: ArmStore, profileId: number, phraseId: number, contextKey: string): Posterior {
   const ctx = store.get(profileId, phraseId, contextKey) ?? freshArm(profileId, phraseId, contextKey);
   let { alpha, beta } = ctx;
@@ -58,12 +59,7 @@ export function banditScore(similarity: number, prior: number, theta: number): n
 }
 
 /** Thompson step: sample θ ~ Beta(α, β) per candidate and rank by sampled score. */
-export function thompsonRank<T extends BanditInput>(
-  store: ArmStore,
-  profileId: number,
-  candidates: T[],
-  rng: Rng,
-): BanditScored<T>[] {
+export function thompsonRank<T extends BanditInput>(store: ArmStore, profileId: number, candidates: T[], rng: Rng): BanditScored<T>[] {
   return candidates
     .map((c) => {
       const post = posterior(store, profileId, c.phraseId, c.contextKey);

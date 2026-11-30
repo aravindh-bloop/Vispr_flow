@@ -9,6 +9,9 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { config as ConfigObject } from '../src/config';
+
+type Config = typeof ConfigObject;
 
 vi.mock('../src/stt/local-whisper', () => ({
   transcribeLocal: vi.fn(async () => ({ text: 'thanni', engine: 'local-whisper', ms: 3 })),
@@ -27,7 +30,7 @@ vi.mock('../src/tts/piper', () => ({
 
 let base = '';
 let server: Server;
-let config: typeof import('../src/config').config;
+let config: Config;
 
 beforeAll(async () => {
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'vispr-http-'));
@@ -42,7 +45,11 @@ beforeAll(async () => {
 afterAll(() => server?.close());
 
 const post = (p: string, body: unknown, headers: Record<string, string> = {}) =>
-  fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  fetch(base + p, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
 
 function wav(bytes = 3200): Uint8Array {
   const b = Buffer.alloc(44 + bytes);
@@ -179,7 +186,10 @@ describe('central error handler', () => {
 
 describe('observability endpoints', () => {
   it('/api/health is liveness; /api/ready reports engines and the model', async () => {
-    const h = (await (await fetch(`${base}/api/health`)).json()) as { ok: boolean; stages: Record<string, { engine: string; reason: string }> };
+    const h = (await (await fetch(`${base}/api/health`)).json()) as {
+      ok: boolean;
+      stages: Record<string, { engine: string; reason: string }>;
+    };
     expect(h.ok).toBe(true);
     expect(h.stages.stt).toMatchObject({ engine: 'local-whisper' });
     const r = await fetch(`${base}/api/ready`);

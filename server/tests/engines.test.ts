@@ -30,7 +30,8 @@ import { AFTERNOON, freshSpeaker } from './helpers';
 
 const WAV = new Uint8Array(encodeWav(new Float32Array(16_000), 16_000));
 const CTX = { languages: ['ta', 'en'], dictionary: [], messages: [] };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const timeoutError = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
 const NO_KEYS: Keys = { piper: true };
 const ALL_KEYS: Keys = {
@@ -67,13 +68,17 @@ describe('engine resolver', () => {
   it('no keys → every stage local, one clear summary', () => {
     const s = plan(NO_KEYS);
     expect(Object.values(s).map((x) => x.engine)).toEqual(['local-whisper', 'phonetic', 'piper', 'whatsapp-link']);
-    expect(summary(s)).toMatch(/^Engine check: WISPR_API_KEY not found → using local Whisper\. LLM key not found → phonetic decoder\. SARVAM_API_KEY not found → Piper voices\..*fully functional on its local engine\.$/);
+    expect(summary(s)).toMatch(
+      /^Engine check: WISPR_API_KEY not found → using local Whisper\. LLM key not found → phonetic decoder\. SARVAM_API_KEY not found → Piper voices\..*fully functional on its local engine\.$/,
+    );
   });
   it('keys that pass the check → cloud engines', () => {
     expect(Object.values(plan(ALL_KEYS)).map((x) => x.engine)).toEqual(['wispr-flow', 'hybrid', 'sarvam', 'sms']);
   });
   it('a rejected key → local engine for that stage only, with the reason', async () => {
-    const fetchImpl = vi.fn(async (url: string) => (String(url).includes('wispr') ? json({ detail: 'bad key' }, 401) : String(url).includes('sarvam') ? json({}, 422) : json({}, 200)));
+    const fetchImpl = vi.fn(async (url: string) =>
+      String(url).includes('wispr') ? json({ detail: 'bad key' }, 401) : String(url).includes('sarvam') ? json({}, 422) : json({}, 200),
+    );
     const s = plan(ALL_KEYS, await pingAll(ALL_KEYS, fetchImpl as unknown as typeof fetch));
     expect(s.stt).toMatchObject({ engine: 'local-whisper', cloud: false });
     expect(s.stt.reason).toBe('WISPR_API_KEY key rejected (HTTP 401) → using local Whisper');
@@ -132,8 +137,24 @@ describe('Wispr Flow contract (mocked HTTP) → local Whisper fallback', () => {
     ['401', async () => json({ detail: 'invalid' }, 401), 1, /rejected the API key/, 'auth'],
     ['429', async () => json({}, 429), 1, /rate limit/, 'rate_limited'],
     ['5xx (retried once)', async () => json({}, 503), 2, /HTTP 503/, 'upstream'],
-    ['timeout (not retried)', async () => { throw timeoutError(); }, 1, /did not answer/, 'timeout'],
-    ['network (retried once)', async () => { throw new TypeError('fetch failed'); }, 2, /unreachable/, 'network'],
+    [
+      'timeout (not retried)',
+      async () => {
+        throw timeoutError();
+      },
+      1,
+      /did not answer/,
+      'timeout',
+    ],
+    [
+      'network (retried once)',
+      async () => {
+        throw new TypeError('fetch failed');
+      },
+      2,
+      /unreachable/,
+      'network',
+    ],
     ['malformed', async () => new Response('<html>oops</html>', { status: 200 }), 1, /unexpected response/, 'malformed'],
   ];
   it.each(cases)('%s → local Whisper, reason recorded, banner updated, counted', async (_n, impl, calls, reason, code) => {
@@ -148,7 +169,10 @@ describe('Wispr Flow contract (mocked HTTP) → local Whisper fallback', () => {
   });
   it('a 5xx then success → Wispr (the retry worked), banner cleared', async () => {
     let n = 0;
-    vi.stubGlobal('fetch', vi.fn(async () => (n++ === 0 ? json({}, 502) : json({ text: 'ok' }))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => (n++ === 0 ? json({}, 502) : json({ text: 'ok' }))),
+    );
     expect((await transcribe(WAV, CTX)).engine).toBe('wispr-flow');
     expect(engineStatus().stages.stt.fallback).toBeUndefined();
   });
@@ -160,7 +184,10 @@ describe('Sarvam contract (mocked HTTP) → Piper fallback', () => {
     engines.tts = 'sarvam';
   });
   it('success → Sarvam audio', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ audios: [Buffer.from('SARVAM').toString('base64')] })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ audios: [Buffer.from('SARVAM').toString('base64')] })),
+    );
     const r = await speakText('hello', 'en');
     expect(r).toMatchObject({ engine: 'sarvam', fellBack: false });
     expect(r.wav.toString()).toBe('SARVAM');
@@ -169,7 +196,12 @@ describe('Sarvam contract (mocked HTTP) → Piper fallback', () => {
     ['401', async () => json({ error: { message: 'invalid key' } }, 401)],
     ['429', async () => json({ error: { message: 'rate' } }, 429)],
     ['5xx', async () => json({}, 500)],
-    ['timeout', async () => { throw timeoutError(); }],
+    [
+      'timeout',
+      async () => {
+        throw timeoutError();
+      },
+    ],
     ['malformed', async () => json({ audios: [] })],
   ])('%s → Piper, banner updated', async (_n, impl) => {
     vi.stubGlobal('fetch', vi.fn(impl));
@@ -188,18 +220,35 @@ describe('LLM decoder contract (mocked HTTP) → phonetic decoder', () => {
     { provider: 'gemini' as const, apiKey: 'g', model: 'gemini-x', baseUrl: 'https://gemini.test/v1beta', timeoutMs: 1000 },
     { provider: 'openai' as const, apiKey: 'o', model: 'gpt-x', baseUrl: 'https://openai.test/v1', timeoutMs: 1000 },
   ];
-  const req = { name: 'probe', system: 's', user: 'u', schema: { type: 'object', properties: { a: { type: 'string' } }, required: ['a'], additionalProperties: false } };
-  const ok = { gemini: { candidates: [{ content: { parts: [{ text: '{"a":"b"}' }] }, finishReason: 'STOP' }] }, openai: { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{"a":"b"}' }] }] } };
+  const req = {
+    name: 'probe',
+    system: 's',
+    user: 'u',
+    schema: { type: 'object', properties: { a: { type: 'string' } }, required: ['a'], additionalProperties: false },
+  };
+  const ok = {
+    gemini: { candidates: [{ content: { parts: [{ text: '{"a":"b"}' }] }, finishReason: 'STOP' }] },
+    openai: { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{"a":"b"}' }] }] },
+  };
   for (const p of providers) {
     it(`${p.provider}: success → JSON`, async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => json(ok[p.provider])));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => json(ok[p.provider])),
+      );
       expect(await generateJson(req, p)).toEqual({ a: 'b' });
     });
     it.each([
       ['401', async () => json({ error: { message: 'bad key' } }, 401), 'auth'],
       ['429', async () => json({ error: { message: 'quota' } }, 429), 'rate_limited'],
       ['5xx', async () => json({}, 500), 'upstream'],
-      ['timeout', async () => { throw timeoutError(); }, 'timeout'],
+      [
+        'timeout',
+        async () => {
+          throw timeoutError();
+        },
+        'timeout',
+      ],
       ['malformed', async () => json({ nothing: true }), 'malformed'],
     ])(`${p.provider}: %s → null (phonetic answers), counted`, async (_n, impl, code) => {
       vi.stubGlobal('fetch', vi.fn(impl));
@@ -213,14 +262,22 @@ describe('LLM decoder contract (mocked HTTP) → phonetic decoder', () => {
 describe('Twilio contract (mocked HTTP)', () => {
   beforeEach(() => Object.assign(config, { twilioAccountSid: 'AC1', twilioAuthToken: 't', twilioFrom: '+15550001111' }));
   it('success → message sid', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ sid: 'SM1', status: 'queued' }, 201)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ sid: 'SM1', status: 'queued' }, 201)),
+    );
     expect(await sendSms('+919876543210', 'help')).toEqual({ ok: true, sid: 'SM1' });
   });
   it.each([
     ['401', async () => json({ message: 'Authenticate' }, 401)],
     ['429', async () => json({ message: 'Too many' }, 429)],
     ['5xx', async () => json({}, 500)],
-    ['timeout', async () => { throw timeoutError(); }],
+    [
+      'timeout',
+      async () => {
+        throw timeoutError();
+      },
+    ],
     ['malformed', async () => json({ status: 'queued' }, 201)],
   ])('%s → not sent (the alert falls back to the WhatsApp link); never throws', async (_n, impl) => {
     vi.stubGlobal('fetch', vi.fn(impl));
@@ -250,7 +307,10 @@ describe('parity: local and cloud pipelines return the same schema and routes', 
     const local = await transcribe(WAV, CTX);
     Object.assign(config, { wisprApiKey: 'w-key' });
     engines.stt = 'wispr';
-    vi.stubGlobal('fetch', vi.fn(async () => json({ text: 'தண்ணி வேணும்' })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ text: 'தண்ணி வேணும்' })),
+    );
     const cloud = await transcribe(WAV, CTX);
     expect(keysOf(cloud)).toEqual(keysOf(local));
     expect(cloud.text).toBe(local.text);

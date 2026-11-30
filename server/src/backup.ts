@@ -31,10 +31,22 @@ export const backupSchema = z.object({
   profile: z.object({
     name: z.string().min(1).max(100),
     family: z.array(z.object({ name: z.string().max(100), relation: z.string().max(60) })).max(50),
-    languages: z.array(z.string().regex(/^[a-z]{2}$/)).min(1).max(6),
+    languages: z
+      .array(z.string().regex(/^[a-z]{2}$/))
+      .min(1)
+      .max(6),
     replyLang: z.string().regex(/^[a-z]{2}$/),
     region: z.string().max(100).nullable().default(null),
-    routine: z.array(z.object({ type: z.enum(['meal', 'medicine']), time: z.string().regex(/^\d{2}:\d{2}$/), label: z.string().max(60).optional(), name: z.string().max(60).optional() })).max(50),
+    routine: z
+      .array(
+        z.object({
+          type: z.enum(['meal', 'medicine']),
+          time: z.string().regex(/^\d{2}:\d{2}$/),
+          label: z.string().max(60).optional(),
+          name: z.string().max(60).optional(),
+        }),
+      )
+      .max(50),
     caregiverName: z.string().max(100).nullable().default(null),
     caregiverPhone: z.string().max(40).nullable().default(null),
   }),

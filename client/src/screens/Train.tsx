@@ -21,7 +21,12 @@ export default function Train() {
   const { profile, phrases, refreshPhrases, uiLang, go } = useApp();
   const rec = useRecorder();
   // Fix the order when the screen opens, so learning doesn't reshuffle the list mid-session.
-  const [order] = useState<number[]>(() => [...phrases].filter((p) => !p.isEmergency).sort((a, b) => a.learnedVariants - b.learnedVariants || a.id - b.id).map((p) => p.id));
+  const [order] = useState<number[]>(() =>
+    [...phrases]
+      .filter((p) => !p.isEmergency)
+      .sort((a, b) => a.learnedVariants - b.learnedVariants || a.id - b.id)
+      .map((p) => p.id),
+  );
   const [i, setI] = useState(0);
   const [result, setResult] = useState<Result>(null);
   const [done, setDone] = useState(0);
@@ -60,7 +65,13 @@ export default function Train() {
       <EngineBanner />
       <ScreenHeader title="trainVoice" lang={uiLang} subtitle={`${profile.name} · ${Math.min(i + 1, total)} / ${total}`} />
       <main className="@container mx-auto flex w-full max-w-3xl flex-1 flex-col items-center gap-5 px-5 py-5">
-        <div className="h-3 w-full overflow-hidden rounded-full bg-panel-2" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={i}>
+        <div
+          className="h-3 w-full overflow-hidden rounded-full bg-panel-2"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={i}
+        >
           <div className="h-full bg-accent transition-all" style={{ width: `${(i / Math.max(1, total)) * 100}%` }} />
         </div>
 
@@ -68,13 +79,24 @@ export default function Train() {
           <>
             <p className="text-center text-[24px] opacity-80">Say this the way you usually say it:</p>
             <div className="w-full rounded-3xl bg-panel p-5 text-center">
-              <div className="text-[64px]" aria-hidden>{phrase.icon}</div>
-              <p className="text-[40px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={uiLang}>{text}</p>
+              <div className="text-[64px]" aria-hidden>
+                {phrase.icon}
+              </div>
+              <p className="text-[40px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={uiLang}>
+                {text}
+              </p>
               {text !== phrase.meaningEn && <p className="text-[24px] opacity-80">{phrase.meaningEn}</p>}
-              <BigButton variant="secondary" className="mt-3 text-[22px]" onClick={() => void speak(text, uiLang)}>🔊 Hear it</BigButton>
+              <BigButton variant="secondary" className="mt-3 text-[22px]" onClick={() => void speak(text, uiLang)}>
+                🔊 Hear it
+              </BigButton>
             </div>
 
-            <ListeningRing mode={mode} level={rec.level} disabled={rec.state === 'processing'} onClick={() => (rec.state === 'recording' ? rec.stop() : (setResult(null), void rec.start()))}>
+            <ListeningRing
+              mode={mode}
+              level={rec.level}
+              disabled={rec.state === 'processing'}
+              onClick={() => (rec.state === 'recording' ? rec.stop() : (setResult(null), void rec.start()))}
+            >
               {rec.state === 'recording' ? <Bilingual k="stop" lang={uiLang} /> : <Bilingual k="tapToSpeak" lang={uiLang} />}
             </ListeningRing>
             {rec.error && <MicHelp error={rec.error} lang={uiLang} onRetry={() => void rec.start()} onTiles={() => go('tiles')} />}
@@ -107,10 +129,16 @@ export default function Train() {
           </>
         ) : (
           <div className="w-full rounded-3xl bg-panel p-6 text-center">
-            <p className="text-[64px]" aria-hidden>🎉</p>
-            <p className="text-[32px] font-extrabold">All done — {done} phrase{done === 1 ? '' : 's'} learned</p>
+            <p className="text-[64px]" aria-hidden>
+              🎉
+            </p>
+            <p className="text-[32px] font-extrabold">
+              All done — {done} phrase{done === 1 ? '' : 's'} learned
+            </p>
             <p className="text-[22px] opacity-80">Train again any time; every round makes it better at your voice.</p>
-            <BigButton className="mt-4 w-full" onClick={() => go('speak')}>🎤 <Bilingual k="speak" lang={uiLang} /></BigButton>
+            <BigButton className="mt-4 w-full" onClick={() => go('speak')}>
+              🎤 <Bilingual k="speak" lang={uiLang} />
+            </BigButton>
           </div>
         )}
       </main>

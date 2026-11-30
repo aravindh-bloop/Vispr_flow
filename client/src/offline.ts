@@ -5,14 +5,26 @@
 import { useEffect, useState } from 'react';
 import { queue } from './idb';
 
-export type QueuedAction = { path: '/api/tile' | '/api/alert' | '/api/feedback' | '/api/care/log'; body: Record<string, unknown>; at: string };
+export type QueuedAction = {
+  path: '/api/tile' | '/api/alert' | '/api/feedback' | '/api/care/log';
+  body: Record<string, unknown>;
+  at: string;
+};
 
 async function post(path: string, body: unknown): Promise<Response> {
-  return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+  return fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
+  });
 }
 
 /** Try now; on a network failure keep it in IndexedDB. Returns the server's JSON when it went through. */
-export async function sendOrQueue<T>(path: QueuedAction['path'], body: Record<string, unknown>): Promise<{ sent: true; data: T } | { sent: false }> {
+export async function sendOrQueue<T>(
+  path: QueuedAction['path'],
+  body: Record<string, unknown>,
+): Promise<{ sent: true; data: T } | { sent: false }> {
   const action: QueuedAction = { path, body: { ...body, at: new Date().toISOString() }, at: new Date().toISOString() };
   if (navigator.onLine) {
     try {

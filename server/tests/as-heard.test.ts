@@ -62,7 +62,8 @@ import { toPhonetic } from '../src/decoder/transliterate';
 import { isNoiseTranscript, looksLikeLoop } from '../src/stt/postprocess';
 
 describe('not the speaker: TV, other people, Whisper noise', () => {
-  const F1 = "So 400 second run pre-start for Lewis Hamilton I dare say the computer program is not bad at all. You don't really want to be doing that and trying to sort out what's happening on your dash";
+  const F1 =
+    "So 400 second run pre-start for Lewis Hamilton I dare say the computer program is not bad at all. You don't really want to be doing that and trying to sort out what's happening on your dash";
   it('long background speech is not said aloud and raises no emergency', () => {
     const s = freshSpeaker();
     const r = understandText(s, { profileId: s.profileId, heardText: F1, localMinutes: AFTERNOON, spokenLang: 'en' });

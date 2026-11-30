@@ -33,7 +33,9 @@ conversationRouter.post('/conversation/turn', async (req, res) => {
   if (!profileId) return res.status(404).json({ ok: false, error: 'no_profile' });
 
   const id = Number(
-    db.prepare('INSERT INTO conversation_turns (profile_id, session_id, role, text) VALUES (?, ?, ?, ?)').run(profileId, sessionId, role, text).lastInsertRowid,
+    db
+      .prepare('INSERT INTO conversation_turns (profile_id, session_id, role, text) VALUES (?, ?, ?, ?)')
+      .run(profileId, sessionId, role, text).lastInsertRowid,
   );
   const from = b.lang ?? 'en';
   const to = b.translateTo ?? null;
@@ -54,7 +56,10 @@ conversationRouter.get('/conversation/:sessionId', (req, res) => {
 function progressFor(profileId: number) {
   const rows = (
     db.prepare('SELECT created_at, outcome, engine_stt, picked_rank FROM utterances WHERE profile_id = ? ORDER BY id').all(profileId) as {
-      created_at: string; outcome: string | null; engine_stt: string | null; picked_rank: number | null;
+      created_at: string;
+      outcome: string | null;
+      engine_stt: string | null;
+      picked_rank: number | null;
     }[]
   ).map<UtteranceRow>((r) => ({ createdAt: r.created_at, outcome: r.outcome, engineStt: r.engine_stt, pickedRank: r.picked_rank }));
   return computeProgress(rows, config.timezone);
@@ -69,7 +74,11 @@ conversationRouter.get('/progress', (req, res) => {
   const p = progressFor(profileId);
 
   const learned = (
-    db.prepare('SELECT COUNT(*) AS n FROM variants v JOIN phrases p ON p.id = v.phrase_id WHERE p.profile_id = ? AND v.confirmed_count >= 1').get(profileId) as { n: number }
+    db
+      .prepare(
+        'SELECT COUNT(*) AS n FROM variants v JOIN phrases p ON p.id = v.phrase_id WHERE p.profile_id = ? AND v.confirmed_count >= 1',
+      )
+      .get(profileId) as { n: number }
   ).n;
 
   // Most often misunderstood: rejections recorded on the phrase (wrong guesses) + rejected learned variants.
@@ -81,10 +90,15 @@ conversationRouter.get('/progress', (req, res) => {
     )
     .all(profileId) as { id: number; misses: number }[];
   const phrases = new Map(repo.listPhrases(profileId).map((x) => [x.id, x]));
-  const needsPractice = rejected.map((r) => {
-    const ph = phrases.get(r.id)!;
+  const needsPractice = rejected.flatMap((r) => {
+    const ph = phrases.get(r.id);
+    if (!ph) return [];
     const heard = (
-      db.prepare("SELECT heard_text FROM utterances WHERE top_phrase_id = ? AND outcome = 'rejected' AND heard_text != '' ORDER BY id DESC LIMIT 3").all(r.id) as {
+      db
+        .prepare(
+          "SELECT heard_text FROM utterances WHERE top_phrase_id = ? AND outcome = 'rejected' AND heard_text != '' ORDER BY id DESC LIMIT 3",
+        )
+        .all(r.id) as {
         heard_text: string;
       }[]
     ).map((h) => h.heard_text);
@@ -100,5 +114,8 @@ conversationRouter.get('/progress.csv', (req, res) => {
   if (!q) return;
   const profileId = q.profileId ?? repo.defaultProfileId();
   if (!profileId || !repo.getProfile(profileId)) return res.status(404).json({ ok: false, error: 'no_profile' });
-  res.type('text/csv').attachment(`vispr-flow-progress-${profileId}.csv`).send(daysCsv(progressFor(profileId).days));
+  res
+    .type('text/csv')
+    .attachment(`vispr-flow-progress-${profileId}.csv`)
+    .send(daysCsv(progressFor(profileId).days));
 });

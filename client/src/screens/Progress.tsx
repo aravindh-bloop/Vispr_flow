@@ -20,7 +20,10 @@ export default function Progress() {
 
   useEffect(() => {
     if (!profile) return;
-    api.progress(profile.id).then(setData).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    api
+      .progress(profile.id)
+      .then(setData)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [profile]);
 
   if (!profile) return null;
@@ -39,7 +42,9 @@ export default function Progress() {
           <>
             <section className="rounded-3xl bg-panel p-6 text-center" aria-label="Clarity today">
               <p className="text-[26px] opacity-80">Understood on the first try, today</p>
-              <p className="text-[96px] font-extrabold leading-none">{today?.clarity === null || !today ? '—' : `${Math.round(today.clarity * 100)}%`}</p>
+              <p className="text-[96px] font-extrabold leading-none">
+                {today?.clarity === null || !today ? '—' : `${Math.round(today.clarity * 100)}%`}
+              </p>
               <p className="mt-2 text-[24px] opacity-80">
                 {today && today.attempts > 0 ? `${today.firstGuess} of ${today.attempts} spoken attempts` : 'No spoken attempts yet today'}
               </p>
@@ -61,7 +66,11 @@ export default function Progress() {
             <section className="rounded-3xl bg-panel p-5">
               <LineChart
                 title="Daily clarity, last 14 days"
-                points={data.days.map((d) => ({ label: shortDate(d.date), value: d.clarity, detail: d.attempts ? `${d.firstGuess}/${d.attempts} first try` : undefined }))}
+                points={data.days.map((d) => ({
+                  label: shortDate(d.date),
+                  value: d.clarity,
+                  detail: d.attempts ? `${d.firstGuess}/${d.attempts} first try` : undefined,
+                }))}
               />
             </section>
 
@@ -83,11 +92,17 @@ export default function Progress() {
                 <div key={n.phraseId} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-4">
                   <p className="text-[28px] font-bold">
                     <span aria-hidden>{n.icon} </span>
-                    {n.texts[replyLang] ?? n.meaningEn} <span className="text-[22px] font-normal opacity-70">· misunderstood {n.misses}×</span>
+                    {n.texts[replyLang] ?? n.meaningEn}{' '}
+                    <span className="text-[22px] font-normal opacity-70">· misunderstood {n.misses}×</span>
                   </p>
                   {n.heardSamples.map((h, i) => (
                     <div key={i} className="flex items-center gap-3">
-                      <BigButton variant="secondary" aria-label={`Play heard form ${h}`} className="min-w-20 text-[28px]" onClick={() => void speak(h, uiLang, { rate: 0.8 })}>
+                      <BigButton
+                        variant="secondary"
+                        aria-label={`Play heard form ${h}`}
+                        className="min-w-20 text-[28px]"
+                        onClick={() => void speak(h, uiLang, { rate: 0.8 })}
+                      >
                         ▶
                       </BigButton>
                       <span className="text-[24px] italic opacity-80">heard as “{h}”</span>

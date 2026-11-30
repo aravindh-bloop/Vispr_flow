@@ -55,7 +55,12 @@ app.get('/api/health', (_req, res) => {
     models: {
       stt: engines.stt === 'wispr' ? 'wispr-flow' : config.whisperModel,
       decoder: engines.decoder === 'hybrid' ? `${config.llmProvider}:${llmModel()} + phonetic` : 'phonetic',
-      tts: engines.tts === 'sarvam' ? `sarvam:${config.sarvamTtsModel}` : engines.tts === 'piper' ? `piper:${Object.values(config.piperVoices).join(',')}` : 'browser',
+      tts:
+        engines.tts === 'sarvam'
+          ? `sarvam:${config.sarvamTtsModel}`
+          : engines.tts === 'piper'
+            ? `piper:${Object.values(config.piperVoices).join(',')}`
+            : 'browser',
     },
     alerts: engineStatus().stages.alerts.engine,
     stages: engineStatus().stages,
@@ -70,7 +75,9 @@ app.get('/api/ready', (_req, res) => {
   const status = engineStatus();
   const stt = localModelStatus();
   const ready = Boolean(status.resolvedAt) && db.open && (engines.stt === 'wispr' || stt === 'ready');
-  res.status(ready ? 200 : 503).json({ ok: ready, engines: status.stages, resolvedAt: status.resolvedAt, localStt: stt, db: db.open ? 'ready' : 'closed' });
+  res
+    .status(ready ? 200 : 503)
+    .json({ ok: ready, engines: status.stages, resolvedAt: status.resolvedAt, localStt: stt, db: db.open ? 'ready' : 'closed' });
 });
 
 /** Prometheus metrics: request counts and latency, per-stage latency, engine fallbacks, errors. */
@@ -104,9 +111,7 @@ if (fs.existsSync(clientDist)) {
   app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
 } else {
   log.warn('client_dist_missing', { clientDist });
-  app.get('/', (_req, res) =>
-    res.type('text').send('Vispr Flow server is running. Build the client (npm run build) to see the app.'),
-  );
+  app.get('/', (_req, res) => res.type('text').send('Vispr Flow server is running. Build the client (npm run build) to see the app.'));
 }
 
 /**
@@ -121,7 +126,8 @@ app.use((err: Error & { code?: string; type?: string; status?: number }, req: Re
     return res.status(status).json({ ok: false, error, ...(detail ? { detail } : {}), requestId });
   };
   if (err instanceof HttpError) return send(err.status, err.code, err.message);
-  if (err.code === 'LIMIT_FILE_SIZE') return send(413, 'audio_too_large', `audio must be at most ${Math.round(config.maxAudioBytes / 1048576)} MB`);
+  if (err.code === 'LIMIT_FILE_SIZE')
+    return send(413, 'audio_too_large', `audio must be at most ${Math.round(config.maxAudioBytes / 1048576)} MB`);
   if (err.code?.startsWith('LIMIT_')) return send(400, 'bad_upload', err.message);
   if (err.type === 'entity.too.large') return send(413, 'payload_too_large', 'request body is too large');
   if (err.type === 'entity.parse.failed') return send(400, 'bad_json', 'request body is not valid JSON');

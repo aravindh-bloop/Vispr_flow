@@ -4,7 +4,11 @@ import { generateJson } from './llm/client.js';
 import { REPAIR_SCHEMA, REPAIR_SYSTEM_PROMPT, validatePolish, type LlmRepairer } from './repair.js';
 
 const NAMES = { ta: 'Tamil', hi: 'Hindi', en: 'English' } as const;
-const shape = z.object({ heardLanguage: z.string().trim().min(1), listenerLanguage: z.string().trim().min(1), english: z.string().trim().min(1) });
+const shape = z.object({
+  heardLanguage: z.string().trim().min(1),
+  listenerLanguage: z.string().trim().min(1),
+  english: z.string().trim().min(1),
+});
 
 export const llmRepair: LlmRepairer = async ({ heard, heardLang, listenerLang }) => {
   const raw = await generateJson({

@@ -18,7 +18,18 @@ import { useApp } from '../state';
 
 const PROMPT = 'Tell me about the speaker. Say their name, family names, languages, and meal and medicine times.';
 const EXAMPLE = '“His name is Murugan, wife Lakshmi, son Karthik, speaks Tamil and English, lunch at 1, BP tablet at 8.”';
-const STARTERS = ['I want water', 'I want food', 'I need the toilet', 'I am in pain', 'I need my medicine', 'Yes', 'No', 'I need help', 'I am tired', 'Thank you'];
+const STARTERS = [
+  'I want water',
+  'I want food',
+  'I need the toilet',
+  'I am in pain',
+  'I need my medicine',
+  'Yes',
+  'No',
+  'I need help',
+  'I am tired',
+  'Thank you',
+];
 const ALL_LANGS: Lang[] = ['ta', 'en', 'hi'];
 
 type Field = 'name' | 'family' | 'languages' | 'routine';
@@ -67,13 +78,24 @@ export default function Setup() {
   };
 
   // Re-speak one field on the review cards: only that field is replaced by what's parsed.
-  const fieldLabel: Record<Field, string> = { name: 'name', family: 'family names', languages: 'languages', routine: 'meal or medicine times' };
+  const fieldLabel: Record<Field, string> = {
+    name: 'name',
+    family: 'family names',
+    languages: 'languages',
+    routine: 'meal or medicine times',
+  };
   const applyField = async (field: Field, text: string) => {
     const { draft: parsed } = await api.parseProfile(text);
     let patch: Partial<ProfileDraft> | null = null;
     if (field === 'name') {
       // A bare name ("Murugan") is fine too: strip lead-ins and take up to 3 words.
-      const bare = text.replace(/^(his|her|the)?\s*(name\s*(is)?)\s*/i, '').replace(/[.,!?]+$/g, '').trim().split(/\s+/).slice(0, 3).join(' ');
+      const bare = text
+        .replace(/^(his|her|the)?\s*(name\s*(is)?)\s*/i, '')
+        .replace(/[.,!?]+$/g, '')
+        .trim()
+        .split(/\s+/)
+        .slice(0, 3)
+        .join(' ');
       const name = parsed.name ?? (bare ? bare[0].toUpperCase() + bare.slice(1) : null);
       if (name) patch = { name };
     } else if (parsed[field].length > 0) {
@@ -81,7 +103,11 @@ export default function Setup() {
     }
     const updated = patch !== null;
     if (patch) setDraft((d) => ({ ...d, ...patch }));
-    setFieldNote(updated ? `Heard “${text}” — ${fieldLabel[field]} updated.` : `Heard “${text}”, but couldn't find ${fieldLabel[field]} in it. Please try again or type it.`);
+    setFieldNote(
+      updated
+        ? `Heard “${text}” — ${fieldLabel[field]} updated.`
+        : `Heard “${text}”, but couldn't find ${fieldLabel[field]} in it. Please try again or type it.`,
+    );
     void speak(updated ? `${fieldLabel[field]} updated` : `Sorry, I couldn't find the ${fieldLabel[field]}`, 'en');
   };
 
@@ -166,7 +192,10 @@ export default function Setup() {
       const languages = draft.languages.length ? draft.languages : ['en'];
       const { profile } = await api.saveProfile({
         ...(editing ? { id: editing.id, replyLang: editing.replyLang, region: editing.region } : {}),
-        name: draft.name.trim(), family: draft.family.filter((f) => f.name.trim()), languages, routine: draft.routine,
+        name: draft.name.trim(),
+        family: draft.family.filter((f) => f.name.trim()),
+        languages,
+        routine: draft.routine,
         caregiverName: caregiver.name.trim() || draft.family[0]?.name || null,
         caregiverPhone: caregiver.phone.trim() || null,
       });
@@ -236,7 +265,15 @@ export default function Setup() {
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-5 py-6">
         {!welcome && <h1 className="text-[36px] font-extrabold">{editing ? `Edit ${editing.name}` : 'Set up a speaker'}</h1>}
         {error && <p className="rounded-2xl bg-danger px-4 py-3 text-on-bright">{error}</p>}
-        {rec.error && <MicHelp error={rec.error} lang="en" onRetry={() => void rec.start()} onTiles={() => setStep({ k: 'intro', typing: true })} altLabel="⌨️ Type instead" />}
+        {rec.error && (
+          <MicHelp
+            error={rec.error}
+            lang="en"
+            onRetry={() => void rec.start()}
+            onTiles={() => setStep({ k: 'intro', typing: true })}
+            altLabel="⌨️ Type instead"
+          />
+        )}
 
         {step.k === 'intro' && welcome && (
           <section className="flex animate-enter flex-col gap-5">
@@ -244,7 +281,8 @@ export default function Setup() {
               <img src="/icons/icon.svg" alt="" className="h-24 w-24 rounded-3xl" />
               <h1 className="text-[40px] font-extrabold leading-tight">Welcome to Vispr Flow</h1>
               <p className="text-[24px] opacity-85">
-                For people whose speech is hard to understand. They speak; Vispr Flow works out what they mean and says it clearly — in Tamil, Hindi or English.
+                For people whose speech is hard to understand. They speak; Vispr Flow works out what they mean and says it clearly — in
+                Tamil, Hindi or English.
               </p>
             </div>
             <ol className="flex flex-col gap-3">
@@ -254,7 +292,9 @@ export default function Setup() {
                 ['🎤', 'Tap and speak', 'It speaks for them, shows picture cards when unsure, and gets better every day.'],
               ].map(([icon, title, body], i) => (
                 <li key={title} className="flex items-start gap-4 rounded-3xl bg-panel p-4">
-                  <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-panel-2 text-[32px]">{icon}</span>
+                  <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-panel-2 text-[32px]">
+                    {icon}
+                  </span>
                   <span className="min-w-0">
                     <span className="block text-[26px] font-bold">
                       {i + 1}. {title}
@@ -270,7 +310,9 @@ export default function Setup() {
             <BigButton variant="secondary" onClick={() => void loadDemo()}>
               ▶ Try the demo speaker (Murugan)
             </BigButton>
-            <p className="text-center text-[18px] opacity-60">No account needed. Works without internet keys; speech stays on this Vispr Flow server.</p>
+            <p className="text-center text-[18px] opacity-60">
+              No account needed. Works without internet keys; speech stays on this Vispr Flow server.
+            </p>
           </section>
         )}
 
@@ -292,16 +334,32 @@ export default function Setup() {
                 else void speak(PROMPT, 'en').then(toggleRecord);
               }}
             >
-              {listening ? (rec.silenceMs > 700 ? 'Still listening… tap when done' : 'Listening… tap when done') : '🎤 Tap and describe the speaker'}
+              {listening
+                ? rec.silenceMs > 700
+                  ? 'Still listening… tap when done'
+                  : 'Listening… tap when done'
+                : '🎤 Tap and describe the speaker'}
             </BigButton>
             {step.typing ? (
               <div className={card}>
-                <label htmlFor="describe" className="text-[26px] font-bold">Type it instead</label>
-                <textarea id="describe" value={typed} onChange={(e) => setTyped(e.target.value)} rows={4} className="rounded-2xl border-2 border-paper/30 bg-white p-4 text-[26px] text-on-bright" />
-                <BigButton disabled={!typed.trim()} onClick={() => void parse(typed)}>Read it</BigButton>
+                <label htmlFor="describe" className="text-[26px] font-bold">
+                  Type it instead
+                </label>
+                <textarea
+                  id="describe"
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  rows={4}
+                  className="rounded-2xl border-2 border-paper/30 bg-white p-4 text-[26px] text-on-bright"
+                />
+                <BigButton disabled={!typed.trim()} onClick={() => void parse(typed)}>
+                  Read it
+                </BigButton>
               </div>
             ) : (
-              <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: true })}>⌨️ Type instead</BigButton>
+              <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: true })}>
+                ⌨️ Type instead
+              </BigButton>
             )}
             <BigButton variant="secondary" className="border-accent" onClick={() => void loadDemo()}>
               ▶ Load demo speaker (Murugan)
@@ -334,7 +392,9 @@ export default function Setup() {
 
             <section className={card}>
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="name" className="text-[26px] font-bold">Name</label>
+                <label htmlFor="name" className="text-[26px] font-bold">
+                  Name
+                </label>
                 {fieldMic('name')}
               </div>
               <input id="name" className={input} value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
@@ -347,19 +407,48 @@ export default function Setup() {
               </div>
               {draft.family.map((f, i) => (
                 <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
-                  <input aria-label="Family member name" placeholder="Name" className={input} value={f.name} onChange={(e) => setFamily(i, { name: e.target.value })} />
+                  <input
+                    aria-label="Family member name"
+                    placeholder="Name"
+                    className={input}
+                    value={f.name}
+                    onChange={(e) => setFamily(i, { name: e.target.value })}
+                  />
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                    <input aria-label="Relation" placeholder="Relation (wife, son…)" className={`${input} min-w-0`} value={f.relation} onChange={(e) => setFamily(i, { relation: e.target.value })} />
-                    <BigButton variant="secondary" className="px-5" aria-label={`Remove ${f.name}`} onClick={() => setDraft({ ...draft, family: draft.family.filter((_, j) => j !== i) })}>✗</BigButton>
+                    <input
+                      aria-label="Relation"
+                      placeholder="Relation (wife, son…)"
+                      className={`${input} min-w-0`}
+                      value={f.relation}
+                      onChange={(e) => setFamily(i, { relation: e.target.value })}
+                    />
+                    <BigButton
+                      variant="secondary"
+                      className="px-5"
+                      aria-label={`Remove ${f.name}`}
+                      onClick={() => setDraft({ ...draft, family: draft.family.filter((_, j) => j !== i) })}
+                    >
+                      ✗
+                    </BigButton>
                   </div>
                 </div>
               ))}
-              <BigButton variant="secondary" onClick={() => setDraft({ ...draft, family: [...draft.family, { name: '', relation: 'family' }] })}>+ Add family member</BigButton>
+              <BigButton
+                variant="secondary"
+                onClick={() => setDraft({ ...draft, family: [...draft.family, { name: '', relation: 'family' }] })}
+              >
+                + Add family member
+              </BigButton>
             </section>
 
             <section className={card}>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="min-w-0 text-[26px] font-bold">Languages {draft.languages[0] && <span className="opacity-70">(main: {LANG_NAMES[draft.languages[0] as Lang] ?? draft.languages[0]})</span>}</h2>
+                <h2 className="min-w-0 text-[26px] font-bold">
+                  Languages{' '}
+                  {draft.languages[0] && (
+                    <span className="opacity-70">(main: {LANG_NAMES[draft.languages[0] as Lang] ?? draft.languages[0]})</span>
+                  )}
+                </h2>
                 {fieldMic('languages')}
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -385,7 +474,9 @@ export default function Setup() {
               {draft.routine.map((r, i) => (
                 <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
                   <div className="grid grid-cols-[auto_1fr] items-center gap-2">
-                    <span aria-hidden className="text-[36px]">{r.type === 'meal' ? '🍚' : '💊'}</span>
+                    <span aria-hidden className="text-[36px]">
+                      {r.type === 'meal' ? '🍚' : '💊'}
+                    </span>
                     <input
                       aria-label={r.type === 'meal' ? 'Meal' : 'Medicine'}
                       className={input}
@@ -394,31 +485,83 @@ export default function Setup() {
                     />
                   </div>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                    <input aria-label="Time" type="time" className={`${input} min-w-0`} value={r.time} onChange={(e) => setRoutine(i, { time: e.target.value })} />
-                    <BigButton variant="secondary" className="px-5" aria-label="Remove" onClick={() => setDraft({ ...draft, routine: draft.routine.filter((_, j) => j !== i) })}>✗</BigButton>
+                    <input
+                      aria-label="Time"
+                      type="time"
+                      className={`${input} min-w-0`}
+                      value={r.time}
+                      onChange={(e) => setRoutine(i, { time: e.target.value })}
+                    />
+                    <BigButton
+                      variant="secondary"
+                      className="px-5"
+                      aria-label="Remove"
+                      onClick={() => setDraft({ ...draft, routine: draft.routine.filter((_, j) => j !== i) })}
+                    >
+                      ✗
+                    </BigButton>
                   </div>
                 </div>
               ))}
               <div className="grid grid-cols-2 gap-2">
-                <BigButton variant="secondary" className="text-[26px]" onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'meal', label: 'Lunch', time: '13:00' }] })}>+ Meal</BigButton>
-                <BigButton variant="secondary" className="px-3 text-[26px]" onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'medicine', name: 'Tablet', time: '08:00' }] })}>+ Medicine</BigButton>
+                <BigButton
+                  variant="secondary"
+                  className="text-[26px]"
+                  onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'meal', label: 'Lunch', time: '13:00' }] })}
+                >
+                  + Meal
+                </BigButton>
+                <BigButton
+                  variant="secondary"
+                  className="px-3 text-[26px]"
+                  onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'medicine', name: 'Tablet', time: '08:00' }] })}
+                >
+                  + Medicine
+                </BigButton>
               </div>
             </section>
 
             <section className={card}>
               <h2 className="text-[26px] font-bold">Emergency contact</h2>
-              <p className="text-[20px] opacity-75">Who gets the alert when {draft.name || 'the speaker'} presses SOS or says an emergency word.</p>
-              <label htmlFor="cg-name" className="text-[22px]">Name</label>
-              <input id="cg-name" className={input} placeholder={draft.family[0]?.name ?? 'Caregiver'} value={caregiver.name} onChange={(e) => setCaregiver({ ...caregiver, name: e.target.value })} />
-              <label htmlFor="cg-phone" className="text-[22px]">Phone (WhatsApp / SMS)</label>
-              <input id="cg-phone" type="tel" inputMode="tel" autoComplete="tel" className={input} placeholder="+91 98765 43210" value={caregiver.phone} onChange={(e) => setCaregiver({ ...caregiver, phone: e.target.value })} />
+              <p className="text-[20px] opacity-75">
+                Who gets the alert when {draft.name || 'the speaker'} presses SOS or says an emergency word.
+              </p>
+              <label htmlFor="cg-name" className="text-[22px]">
+                Name
+              </label>
+              <input
+                id="cg-name"
+                className={input}
+                placeholder={draft.family[0]?.name ?? 'Caregiver'}
+                value={caregiver.name}
+                onChange={(e) => setCaregiver({ ...caregiver, name: e.target.value })}
+              />
+              <label htmlFor="cg-phone" className="text-[22px]">
+                Phone (WhatsApp / SMS)
+              </label>
+              <input
+                id="cg-phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                className={input}
+                placeholder="+91 98765 43210"
+                value={caregiver.phone}
+                onChange={(e) => setCaregiver({ ...caregiver, phone: e.target.value })}
+              />
             </section>
 
-            <BigButton className="min-h-28 bg-ok text-[34px]" onClick={() => void save()}>✓ {editing ? 'Save changes' : 'Yes, save'}</BigButton>
+            <BigButton className="min-h-28 bg-ok text-[34px]" onClick={() => void save()}>
+              ✓ {editing ? 'Save changes' : 'Yes, save'}
+            </BigButton>
             {editing ? (
-              <BigButton variant="secondary" onClick={() => go('settings')}>Cancel</BigButton>
+              <BigButton variant="secondary" onClick={() => go('settings')}>
+                Cancel
+              </BigButton>
             ) : (
-              <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: false })}>🎤 Say it again</BigButton>
+              <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: false })}>
+                🎤 Say it again
+              </BigButton>
             )}
           </>
         )}
@@ -430,17 +573,38 @@ export default function Setup() {
             </p>
             <div className={`${card} items-center text-center`}>
               <p className="text-[28px]">Ask {saved.name} to say:</p>
-              <div className="text-[72px]" aria-hidden>{step.phrases[step.i].icon}</div>
-              <p className="text-[40px] font-extrabold leading-tight">{phraseText(step.phrases[step.i], (saved.languages[0] as Lang) ?? 'en')}</p>
+              <div className="text-[72px]" aria-hidden>
+                {step.phrases[step.i].icon}
+              </div>
+              <p className="text-[40px] font-extrabold leading-tight">
+                {phraseText(step.phrases[step.i], (saved.languages[0] as Lang) ?? 'en')}
+              </p>
               <p className="text-[28px] opacity-80">{step.phrases[step.i].meaningEn}</p>
             </div>
-            <BigButton variant={listening ? 'danger' : 'primary'} className="min-h-28 text-[34px]" disabled={rec.state === 'processing' || step.heard === '…'} onClick={toggleRecord}>
+            <BigButton
+              variant={listening ? 'danger' : 'primary'}
+              className="min-h-28 text-[34px]"
+              disabled={rec.state === 'processing' || step.heard === '…'}
+              onClick={toggleRecord}
+            >
               {listening ? 'Listening… tap when done' : step.heard && step.heard !== '…' ? '🎤 Record again' : `🎤 Record ${saved.name}`}
             </BigButton>
-            {step.heard && <p className="text-center text-[28px]">{step.heard === '…' ? 'Saving…' : <>Heard: “{step.heard}” <span className="text-ok">✓ saved</span></>}</p>}
+            {step.heard && (
+              <p className="text-center text-[28px]">
+                {step.heard === '…' ? (
+                  'Saving…'
+                ) : (
+                  <>
+                    Heard: “{step.heard}” <span className="text-ok">✓ saved</span>
+                  </>
+                )}
+              </p>
+            )}
             {step.error && <p className="text-danger">{step.error}</p>}
             <div className="grid grid-cols-2 gap-3">
-              <BigButton variant="secondary" onClick={nextStarter}>Skip</BigButton>
+              <BigButton variant="secondary" onClick={nextStarter}>
+                Skip
+              </BigButton>
               <BigButton disabled={!step.heard || step.heard === '…'} onClick={nextStarter}>
                 {step.i + 1 >= step.phrases.length ? 'Finish ✓' : 'Next →'}
               </BigButton>

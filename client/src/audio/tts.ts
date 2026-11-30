@@ -34,7 +34,8 @@ export async function loadVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice
 }
 
 /** The server can speak (Piper or Sarvam). */
-export function useServerTts(enabled: boolean): void {
+/** Switches between server voices (Piper/Sarvam) and the browser's speechSynthesis. Not a React hook. */
+export function setServerTts(enabled: boolean): void {
   serverVoice = enabled;
 }
 export function serverTtsEnabled(): boolean {
@@ -47,7 +48,7 @@ function pickVoice(lang: Lang): SpeechSynthesisVoice | undefined {
   return (
     voices.find((v) => v.lang.toLowerCase().replace('_', '-') === want) ??
     voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) ??
-    (lang === 'en' ? voices.find((v) => v.lang.toLowerCase() === 'en-us') ?? voices.find((v) => v.lang.startsWith('en')) : undefined)
+    (lang === 'en' ? (voices.find((v) => v.lang.toLowerCase() === 'en-us') ?? voices.find((v) => v.lang.startsWith('en'))) : undefined)
   );
 }
 
@@ -89,7 +90,6 @@ async function speakServer(text: string, lang: Lang, opts: SpeakOptions): Promis
     return false;
   }
 }
-
 
 /** Speak and resolve when finished (or when it can't be spoken). */
 export async function speak(text: string, lang: Lang, opts: SpeakOptions = {}): Promise<void> {

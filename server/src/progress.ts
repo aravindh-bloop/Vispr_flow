@@ -52,7 +52,11 @@ export function computeProgress(rows: UtteranceRow[], timeZone: string, now = ne
   const curve: { n: number; at: string; accuracy: number }[] = [];
   for (let i = 0; i < scored.length; i++) {
     const win = scored.slice(Math.max(0, i - PROGRESS.CURVE_WINDOW + 1), i + 1);
-    curve.push({ n: i + 1, at: scored[i].at.toISOString(), accuracy: Math.round((win.filter((w) => w.ok).length / win.length) * 1000) / 1000 });
+    curve.push({
+      n: i + 1,
+      at: scored[i].at.toISOString(),
+      accuracy: Math.round((win.filter((w) => w.ok).length / win.length) * 1000) / 1000,
+    });
   }
   const step = Math.ceil(curve.length / PROGRESS.CURVE_MAX_POINTS) || 1;
   const sampled = curve.filter((_, i) => i % step === 0 || i === curve.length - 1);

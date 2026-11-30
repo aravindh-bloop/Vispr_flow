@@ -36,8 +36,12 @@ async function request<T>(url: string, init?: RequestInit, timeoutMs = 10_000): 
     const saved = sessionStorage.getItem(ADMIN_TOKEN_KEY);
     let res = await fetch(url, { ...(saved ? withAdminToken(init, saved) : init), signal: ctrl.signal });
     if (res.status === 401) {
-      const body = (await res.clone().json().catch(() => ({}))) as { error?: string };
-      const token = body.error === 'admin_token_required' ? window.prompt('This action needs the admin token (ADMIN_TOKEN on the server):') : null;
+      const body = (await res
+        .clone()
+        .json()
+        .catch(() => ({}))) as { error?: string };
+      const token =
+        body.error === 'admin_token_required' ? window.prompt('This action needs the admin token (ADMIN_TOKEN on the server):') : null;
       if (token) {
         sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
         res = await fetch(url, { ...withAdminToken(init, token), signal: ctrl.signal });
@@ -161,7 +165,11 @@ export type TranscribeResponse = {
 /** lang: decode in this language. detect: also report the detected language (it never changes decoding). */
 export type TranscribeArgs = { audio: Blob; profileId?: number; sessionId?: string; lang?: string[]; detect?: boolean; recordMs?: number };
 
-const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const json = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
 
 function localTime(): string {
   const d = new Date();
@@ -180,7 +188,14 @@ export type Progress = {
   needsPractice: { phraseId: number; meaningEn: string; texts: PhraseTexts; icon: string | null; misses: number; heardSamples: string[] }[];
 };
 
-export type CareRoutine = { key: string; type: 'meal' | 'medicine'; name: string; time: string; status: 'taken' | 'skipped' | 'snoozed' | null; at: string | null };
+export type CareRoutine = {
+  key: string;
+  type: 'meal' | 'medicine';
+  name: string;
+  time: string;
+  status: 'taken' | 'skipped' | 'snoozed' | null;
+  at: string | null;
+};
 export type CareState = {
   ok: boolean;
   date: string;
@@ -192,12 +207,15 @@ export type CareState = {
 export const api = {
   care: (profileId: number, date: string) => request<CareState>(`/api/care?profileId=${profileId}&date=${date}`),
   careSummary: (profileId: number, date: string, clarity: number | null, attempts: number) =>
-    request<{ ok: boolean; text: string }>(`/api/care/summary?profileId=${profileId}&date=${date}&clarity=${clarity ?? ''}&attempts=${attempts}`),
+    request<{ ok: boolean; text: string }>(
+      `/api/care/summary?profileId=${profileId}&date=${date}&clarity=${clarity ?? ''}&attempts=${attempts}`,
+    ),
   /** Caregiver summary wording (AI only when keyed and only if nothing is added); null on failure. */
   polishSummary: (text: string, lang: Lang) =>
     request<{ ok: boolean; text: string; polished: boolean }>('/api/triage/polish', json({ text, lang }), 8000).then((r) => r.text),
   backupUrl: (profileId: number) => `/api/profile/${profileId}/backup`,
-  importProfile: (backup: unknown) => request<{ ok: boolean; profile: Profile; detail?: string }>('/api/profile/import', json(backup), 30_000),
+  importProfile: (backup: unknown) =>
+    request<{ ok: boolean; profile: Profile; detail?: string }>('/api/profile/import', json(backup), 30_000),
   health: () => request<Health>('/api/health'),
   transcribe: ({ audio, profileId, sessionId, lang, detect, recordMs }: TranscribeArgs) => {
     const form = new FormData();
@@ -210,7 +228,14 @@ export const api = {
     // Local Whisper on CPU can take a while on long utterances; the server caps it at 45 s.
     return request<TranscribeResponse>('/api/transcribe', { method: 'POST', body: form }, 60_000);
   },
-  understandText: (args: { text: string; profileId: number; sessionId?: string; sttEngine?: string; replyLang?: Lang; spokenLang?: Lang }) => {
+  understandText: (args: {
+    text: string;
+    profileId: number;
+    sessionId?: string;
+    sttEngine?: string;
+    replyLang?: Lang;
+    spokenLang?: Lang;
+  }) => {
     const form = new FormData();
     form.append('text', args.text);
     form.append('profileId', String(args.profileId));
@@ -222,8 +247,14 @@ export const api = {
     // Hybrid decoding may wait on the LLM (server caps it with LLM_TIMEOUT_MS, then falls back).
     return request<UnderstandResponse>('/api/understand', { method: 'POST', body: form }, 30_000);
   },
-  feedback: (body: { utteranceId: number; phraseId: number | null; outcome: Outcome; correctedText?: string; freeText?: { en: string; native?: string }; rank?: number }) =>
-    request<{ ok: boolean; learned: boolean; phraseId: number | null; reward: number | null }>('/api/feedback', json(body)),
+  feedback: (body: {
+    utteranceId: number;
+    phraseId: number | null;
+    outcome: Outcome;
+    correctedText?: string;
+    freeText?: { en: string; native?: string };
+    rank?: number;
+  }) => request<{ ok: boolean; learned: boolean; phraseId: number | null; reward: number | null }>('/api/feedback', json(body)),
   profile: (id?: number) => request<{ ok: boolean; profile: Profile }>(`/api/profile${id ? `?id=${id}` : ''}`),
   saveProfile: (p: ProfileInput) => request<{ ok: boolean; profile: Profile }>('/api/profile', json(p)),
   demoProfile: () => request<{ ok: boolean; profile: Profile }>('/api/profile/demo', { method: 'POST' }),
@@ -233,7 +264,11 @@ export const api = {
     const form = new FormData();
     form.append('audio', audio, 'speech.wav');
     if (lang) form.append('lang', lang);
-    return request<{ ok: boolean; heardText: string; engine: string; learned: boolean; soundsLike?: string | null }>(`/api/phrases/${phraseId}/record`, { method: 'POST', body: form }, 60_000);
+    return request<{ ok: boolean; heardText: string; engine: string; learned: boolean; soundsLike?: string | null }>(
+      `/api/phrases/${phraseId}/record`,
+      { method: 'POST', body: form },
+      60_000,
+    );
   },
   profiles: () => request<{ ok: boolean; profiles: Profile[] }>('/api/profiles'),
   deleteProfile: (id: number) => request<{ ok: boolean }>(`/api/profile/${id}`, { method: 'DELETE' }),
@@ -244,7 +279,11 @@ export const api = {
     request<{ ok: boolean; translated: string[] }>(`/api/phrases/${id}`, { ...json(body), method: 'PATCH' }, 30_000),
   deletePhrase: (id: number) => request<{ ok: boolean }>(`/api/phrases/${id}`, { method: 'DELETE' }),
   turn: (body: { sessionId: string; profileId: number; role: 'speaker' | 'listener'; text: string; lang?: Lang; translateTo?: Lang }) =>
-    request<{ ok: boolean; id: number; translation: string | null; translationAvailable: boolean }>('/api/conversation/turn', json(body), 20_000),
+    request<{ ok: boolean; id: number; translation: string | null; translationAvailable: boolean }>(
+      '/api/conversation/turn',
+      json(body),
+      20_000,
+    ),
   transcript: (sessionId: string) => request<{ ok: boolean; turns: Turn[] }>(`/api/conversation/${encodeURIComponent(sessionId)}`),
   progress: (profileId: number) => request<Progress>(`/api/progress?profileId=${profileId}`),
   yesNo: (audio: Blob, profileId: number) => {

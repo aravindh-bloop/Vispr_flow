@@ -33,9 +33,7 @@ function names(value: unknown, keys = ['name', 'medicine', 'medicines', 'place',
 
 /** Gathers languages, names and recent turns for the STT engines. Missing profile → sensible defaults. */
 export function buildSttContext(profileId?: number, sessionId?: string, langOverride?: string[]): SttContext {
-  const profile = profileId
-    ? (db.prepare('SELECT * FROM profiles WHERE id = ?').get(profileId) as ProfileRow | undefined)
-    : undefined;
+  const profile = profileId ? (db.prepare('SELECT * FROM profiles WHERE id = ?').get(profileId) as ProfileRow | undefined) : undefined;
 
   const languages = langOverride?.length ? langOverride : json<string[]>(profile?.languages_json, DEFAULT_LANGUAGES);
   const dictionary = new Set<string>();
@@ -61,9 +59,10 @@ export function buildSttContext(profileId?: number, sessionId?: string, langOver
 
   const messages: ConversationMessage[] = sessionId
     ? (
-        db
-          .prepare('SELECT role, text FROM conversation_turns WHERE session_id = ? ORDER BY id DESC LIMIT 6')
-          .all(sessionId) as { role: 'speaker' | 'listener'; text: string }[]
+        db.prepare('SELECT role, text FROM conversation_turns WHERE session_id = ? ORDER BY id DESC LIMIT 6').all(sessionId) as {
+          role: 'speaker' | 'listener';
+          text: string;
+        }[]
       )
         .reverse()
         .map((t) => ({ role: t.role === 'speaker' ? 'user' : 'human', content: t.text }))
@@ -73,7 +72,10 @@ export function buildSttContext(profileId?: number, sessionId?: string, langOver
     languages,
     speakerName: profile?.name.split(/\s+/)[0],
     listenerName: profile?.caregiver_name ?? undefined,
-    dictionary: [...dictionary].map((d) => d.trim()).filter(Boolean).slice(0, 200),
+    dictionary: [...dictionary]
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .slice(0, 200),
     sessionId,
     messages,
   };

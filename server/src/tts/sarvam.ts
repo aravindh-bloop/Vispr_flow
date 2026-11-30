@@ -11,11 +11,15 @@ export const SARVAM_MAX_CHARS = 2500;
 const LANGUAGE_CODE: Record<string, string> = { ta: 'ta-IN', hi: 'hi-IN', en: 'en-IN' };
 
 export class TtsError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
     super(message);
   }
 }
 
+/** The documented Sarvam text-to-speech request (URL + init) for one text. */
 export function sarvamRequest(text: string, lang: string) {
   return {
     url: config.sarvamTtsUrl,

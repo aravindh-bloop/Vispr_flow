@@ -10,14 +10,22 @@ const speaker = () => {
 describe('fusion math', () => {
   it('LLM candidate matching a phonetic candidate: 0.6·llm + 0.4·phonetic', () => {
     const s = speaker();
-    const [c] = fuse([{ textEn: 'I want water', textReply: '', phraseId: s.ids.water, confidence: 0.9 }], [{ phraseId: s.ids.water, confidence: 0.5 }], s.phrases);
+    const [c] = fuse(
+      [{ textEn: 'I want water', textReply: '', phraseId: s.ids.water, confidence: 0.9 }],
+      [{ phraseId: s.ids.water, confidence: 0.5 }],
+      s.phrases,
+    );
     expect(c.confidence).toBeCloseTo(0.6 * 0.9 + 0.4 * 0.5, 3);
     expect(c.freeText).toBe(false);
   });
 
   it('free-text sentence: 0.85·llm and marked freeText', () => {
     const s = speaker();
-    const [c] = fuse([{ textEn: 'Tell Karthik to bring my glasses', textReply: 'கார்த்திக்கை என் கண்ணாடி கொண்டு வரச் சொல்லுங்க', phraseId: null, confidence: 0.8 }], [], s.phrases);
+    const [c] = fuse(
+      [{ textEn: 'Tell Karthik to bring my glasses', textReply: 'கார்த்திக்கை என் கண்ணாடி கொண்டு வரச் சொல்லுங்க', phraseId: null, confidence: 0.8 }],
+      [],
+      s.phrases,
+    );
     expect(c.confidence).toBeCloseTo(0.68, 3);
     expect(c.freeText).toBe(true);
     expect(c.textReply).toContain('கண்ணாடி');
@@ -66,7 +74,11 @@ describe('medical safety cap', () => {
 
   it('does not cap everyday requests', () => {
     const s = speaker();
-    const [c] = fuse([{ textEn: 'I want water', textReply: '', phraseId: s.ids.water, confidence: 1 }], [{ phraseId: s.ids.water, confidence: 1 }], s.phrases);
+    const [c] = fuse(
+      [{ textEn: 'I want water', textReply: '', phraseId: s.ids.water, confidence: 1 }],
+      [{ phraseId: s.ids.water, confidence: 1 }],
+      s.phrases,
+    );
     expect(c.confidence).toBe(1);
     expect(c.medicalCapped).toBe(false);
   });

@@ -1,0 +1,7 @@
+node_modules
+dist
+docs/*.pdf
+docs/*.csv
+package-lock.json
+client/public
+*.md

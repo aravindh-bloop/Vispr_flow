@@ -11,14 +11,27 @@ export function micProblem(err: Error): 'blocked' | 'missing' | 'insecure' | 'ot
 }
 
 const HOW: Record<ReturnType<typeof micProblem>, string> = {
-  blocked: 'Tap the lock or settings icon next to the web address, set Microphone to “Allow”, then try again. On a phone you may also need to allow the browser to use the microphone in the phone’s settings.',
+  blocked:
+    'Tap the lock or settings icon next to the web address, set Microphone to “Allow”, then try again. On a phone you may also need to allow the browser to use the microphone in the phone’s settings.',
   missing: 'Plug in or turn on a microphone (or close other apps using it), then try again.',
   insecure: 'Open Vispr Flow at http://localhost:3000 on the computer running it, or use an https address (see README → “Using a phone”).',
   other: 'Check that no other app is using the microphone, then try again.',
 };
 
 /** `altLabel` replaces the Tiles button text where the fallback is something else (e.g. typing in Setup). */
-export function MicHelp({ error, lang, onRetry, onTiles, altLabel }: { error: Error; lang: Lang; onRetry: () => void; onTiles: () => void; altLabel?: string }) {
+export function MicHelp({
+  error,
+  lang,
+  onRetry,
+  onTiles,
+  altLabel,
+}: {
+  error: Error;
+  lang: Lang;
+  onRetry: () => void;
+  onTiles: () => void;
+  altLabel?: string;
+}) {
   const kind = micProblem(error);
   return (
     <div role="alert" className="flex w-full flex-col gap-4 rounded-3xl border-4 border-warn bg-panel p-5">
@@ -31,7 +44,13 @@ export function MicHelp({ error, lang, onRetry, onTiles, altLabel }: { error: Er
         <BigButton variant="secondary" onClick={onRetry}>
           <Bilingual k="tryAgain" lang={lang} />
         </BigButton>
-        <BigButton onClick={onTiles}>{altLabel ?? <>🔲 <Bilingual k="tiles" lang={lang} /></>}</BigButton>
+        <BigButton onClick={onTiles}>
+          {altLabel ?? (
+            <>
+              🔲 <Bilingual k="tiles" lang={lang} />
+            </>
+          )}
+        </BigButton>
       </div>
     </div>
   );

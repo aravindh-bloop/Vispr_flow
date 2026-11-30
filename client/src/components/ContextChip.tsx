@@ -33,11 +33,13 @@ export function ContextChip({ routine, profileId }: { routine: RoutineItem[]; pr
   if (!due) return null;
   let status: string | undefined;
   try {
-    status = (JSON.parse(localStorage.getItem(`vf.care.${profileId}.${localDate(now)}`) ?? '{}') as Record<string, string>)[routineKey(due)];
+    status = (JSON.parse(localStorage.getItem(`vf.care.${profileId}.${localDate(now)}`) ?? '{}') as Record<string, string>)[
+      routineKey(due)
+    ];
   } catch {
     status = undefined;
   }
-  const what = due.type === 'medicine' ? due.name ?? 'Medicine' : due.label ?? 'Meal';
+  const what = due.type === 'medicine' ? (due.name ?? 'Medicine') : (due.label ?? 'Meal');
   return (
     <p className="inline-flex items-center gap-2 self-start rounded-full bg-panel-2 px-4 py-1 text-[22px] font-semibold" aria-live="polite">
       <span aria-hidden>{due.type === 'medicine' ? '💊' : '🍚'}</span>

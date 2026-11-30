@@ -6,7 +6,7 @@
  * Pure functions, unit-tested from server/tests/triage.test.ts.
  */
 import type { Lang } from './api';
-import { NUMBER_WORDS, PAIN_AREAS } from './care';
+import { NUMBER_WORDS, type PAIN_AREAS } from './care';
 
 export type Trigger = 'pain' | 'breathing' | 'fall' | 'help';
 export type AreaId = (typeof PAIN_AREAS)[number]['id'] | 'none';
@@ -52,11 +52,32 @@ export function redFlags(s: TriageState): RedFlag[] {
   return f;
 }
 
+/** Any red flag pre-highlights "Yes, emergency" (the speaker still decides). */
 export const suggestEmergency = (s: TriageState) => redFlags(s).length > 0;
 
 // ------------------------------------------------------------- voice answers
 
-const YES = ['yes', 'yeah', 'yep', 'yup', 'ya', 'haan', 'han', 'ha', 'aama', 'aamam', 'ama', 'ஆமா', 'ஆமாம்', 'ஆம்', 'ஆமாங்க', 'हाँ', 'हां', 'हा', 'जी'];
+const YES = [
+  'yes',
+  'yeah',
+  'yep',
+  'yup',
+  'ya',
+  'haan',
+  'han',
+  'ha',
+  'aama',
+  'aamam',
+  'ama',
+  'ஆமா',
+  'ஆமாம்',
+  'ஆம்',
+  'ஆமாங்க',
+  'हाँ',
+  'हां',
+  'हा',
+  'जी',
+];
 const NO = ['no', 'nope', 'nah', 'not', 'illa', 'illai', 'nahi', 'nahin', 'இல்ல', 'இல்லை', 'இல்லங்க', 'வேண்டாம்', 'नहीं', 'नही', 'ना'];
 
 const words = (text: string) =>
@@ -76,8 +97,25 @@ export function parseYesNo(text: string): boolean | null {
 
 /** Extra spoken forms of 0–10 beyond care.ts NUMBER_WORDS (colloquial Tamil, Hindi spellings). */
 const NUMBER_EXTRA: Record<string, number> = {
-  'ஒண்ணு': 1, 'ரெண்டு': 2, 'மூணு': 3, 'நாலு': 4, 'அஞ்சு': 5, 'ஏழு': 7, 'எட்டு': 8, 'பத்து': 10, 'பூஜ்யம்': 0,
-  'पांच': 5, 'छः': 6, 'छे': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10, 'शून्य': 0, 'zero': 0, 'nothing': 0,
+  ஒண்ணு: 1,
+  ரெண்டு: 2,
+  மூணு: 3,
+  நாலு: 4,
+  அஞ்சு: 5,
+  ஏழு: 7,
+  எட்டு: 8,
+  பத்து: 10,
+  பூஜ்யம்: 0,
+  पांच: 5,
+  छः: 6,
+  छे: 6,
+  सात: 7,
+  आठ: 8,
+  नौ: 9,
+  दस: 10,
+  शून्य: 0,
+  zero: 0,
+  nothing: 0,
 };
 
 /** First number 0–10 in what was said: digits, or number words in ta/hi/en ("seven out of ten" → 7). */
@@ -90,12 +128,16 @@ export function parseLevel(text: string): number | null {
       if (n >= 0 && n <= 10) return n;
       continue;
     }
-    if (lookup.has(w)) return lookup.get(w)!;
+    const known = lookup.get(w);
+    if (known !== undefined) return known;
   }
   return null;
 }
 
 /** Spoken body-area words (all three languages, common synonyms) → area. */
+/** Any character outside ASCII (Tamil, Devanagari…). */
+const NON_ASCII = /[\u0080-\uFFFF]/;
+
 const AREA_WORDS: Record<Exclude<AreaId, 'none'>, string[]> = {
   head: ['head', 'headache', 'forehead', 'தலை', 'தலைவலி', 'सिर', 'सर', 'माथा', 'thalai', 'sir'],
   chest: ['chest', 'heart', 'நெஞ்சு', 'நெஞ்சில்', 'மார்பு', 'सीना', 'सीने', 'छाती', 'दिल', 'nenju'],
@@ -116,7 +158,7 @@ export function parseArea(text: string): AreaId | null {
   const w = words(text);
   for (const [area, list] of Object.entries(AREA_WORDS) as [Exclude<AreaId, 'none'>, string[]][]) {
     // Tamil/Hindi words carry suffixes (வயித்துல, नेंजில்): match at the start of a word.
-    if (w.some((x) => list.some((k) => x === k || (k.length >= 3 && /[^\x00-\x7F]/.test(k) && x.startsWith(k))))) return area;
+    if (w.some((x) => list.some((k) => x === k || (k.length >= 3 && NON_ASCII.test(k) && x.startsWith(k))))) return area;
   }
   return null;
 }
@@ -136,6 +178,7 @@ export const QUESTIONS: Record<Exclude<Step, 'decide'> | 'whereHurt' | 'decide',
   decide: { en: 'Is this an emergency?', ta: 'இது அவசரமா?', hi: 'क्या यह आपातकाल है?' },
 };
 
+/** The question for a step, in the speaker's language. */
 export function questionFor(step: Step, s: TriageState, lang: Lang): string {
   if (step === 'where') return QUESTIONS[s.trigger === 'pain' ? 'where' : 'whereHurt'][lang];
   return QUESTIONS[step][lang];
@@ -157,7 +200,11 @@ const AREA_PAIN: Record<Exclude<AreaId, 'none'>, Record<Lang, string>> = {
 
 const OPENING: Record<Trigger, Record<Lang, (n: string) => string>> = {
   pain: { en: (n) => `${n} reported`, ta: (n) => `${n} சொன்னது:`, hi: (n) => `${n} ने बताया:` },
-  breathing: { en: (n) => `${n} reported trouble breathing`, ta: (n) => `${n} மூச்சுத் திணறல் என்று சொன்னார்`, hi: (n) => `${n} ने साँस लेने में तकलीफ़ बताई` },
+  breathing: {
+    en: (n) => `${n} reported trouble breathing`,
+    ta: (n) => `${n} மூச்சுத் திணறல் என்று சொன்னார்`,
+    hi: (n) => `${n} ने साँस लेने में तकलीफ़ बताई`,
+  },
   fall: { en: (n) => `${n} said they fell`, ta: (n) => `${n} கீழே விழுந்ததாகச் சொன்னார்`, hi: (n) => `${n} ने बताया कि वे गिर गए` },
   help: { en: (n) => `${n} asked for help`, ta: (n) => `${n} உதவி கேட்டார்`, hi: (n) => `${n} ने मदद माँगी` },
 };
@@ -178,8 +225,16 @@ const PHRASES = {
   },
   notHurt: { en: 'not hurt anywhere', ta: 'எங்கும் அடிபடவில்லை', hi: 'कहीं चोट नहीं लगी' },
   at: { en: (t: string) => `at ${t}`, ta: (t: string) => `நேரம் ${t}`, hi: (t: string) => `समय ${t}` },
-  yes: { en: (n: string) => `${n} says it is an emergency.`, ta: (n: string) => `இது அவசரம் என்று ${n} சொல்கிறார்.`, hi: (n: string) => `${n} कहते हैं कि यह आपातकाल है।` },
-  no: { en: (n: string) => `${n} says they are okay.`, ta: (n: string) => `தான் நலமாக இருப்பதாக ${n} சொல்கிறார்.`, hi: (n: string) => `${n} कहते हैं कि वे ठीक हैं।` },
+  yes: {
+    en: (n: string) => `${n} says it is an emergency.`,
+    ta: (n: string) => `இது அவசரம் என்று ${n} சொல்கிறார்.`,
+    hi: (n: string) => `${n} कहते हैं कि यह आपातकाल है।`,
+  },
+  no: {
+    en: (n: string) => `${n} says they are okay.`,
+    ta: (n: string) => `தான் நலமாக இருப்பதாக ${n} சொல்கிறார்.`,
+    hi: (n: string) => `${n} कहते हैं कि वे ठीक हैं।`,
+  },
 } as const;
 
 /** "8:42 pm" (en) / "20:42" (ta, hi). */

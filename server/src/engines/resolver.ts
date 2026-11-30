@@ -60,7 +60,13 @@ export type PingResult = { ok: true } | { ok: false; reason: string };
 type Fetch = typeof fetch;
 
 /** Rejected credentials → not usable. Any other answer means the key was accepted by the auth layer. */
-async function probe(fetchImpl: Fetch, url: string, init: RequestInit, timeoutMs: number, okWhen: (status: number) => boolean): Promise<PingResult> {
+async function probe(
+  fetchImpl: Fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  okWhen: (status: number) => boolean,
+): Promise<PingResult> {
   try {
     const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     await res.body?.cancel().catch(() => undefined);
@@ -69,7 +75,13 @@ async function probe(fetchImpl: Fetch, url: string, init: RequestInit, timeoutMs
     return { ok: true };
   } catch (err) {
     const name = (err as { name?: string })?.name;
-    return { ok: false, reason: name === 'TimeoutError' || name === 'AbortError' ? `no answer within ${timeoutMs} ms` : `unreachable (${(err as Error)?.message ?? err})` };
+    return {
+      ok: false,
+      reason:
+        name === 'TimeoutError' || name === 'AbortError'
+          ? `no answer within ${timeoutMs} ms`
+          : `unreachable (${(err as Error)?.message ?? err})`,
+    };
   }
 }
 
@@ -88,26 +100,62 @@ export async function pingAll(keys: Keys, fetchImpl: Fetch = fetch, timeoutMs = 
   const auth = (s: number) => s < 500 && s !== 404;
   if (keys.wispr) {
     const body = JSON.stringify({ audio: EMPTY_WAV_BASE64, language: ['en'] });
-    jobs.push(['stt', probe(fetchImpl, keys.wispr.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keys.wispr.key}` }, body }, timeoutMs, auth)]);
+    jobs.push([
+      'stt',
+      probe(
+        fetchImpl,
+        keys.wispr.url,
+        { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keys.wispr.key}` }, body },
+        timeoutMs,
+        auth,
+      ),
+    ]);
   }
   if (keys.llm) {
     const l = keys.llm;
     const base = l.url.replace(/\/$/, '');
     const req =
       l.provider === 'gemini'
-        ? probe(fetchImpl, `${base}/models/${encodeURIComponent(l.model)}`, { headers: { 'x-goog-api-key': l.key } }, timeoutMs, (s) => s === 200)
-        : probe(fetchImpl, `${base}/models/${encodeURIComponent(l.model)}`, { headers: { Authorization: `Bearer ${l.key}` } }, timeoutMs, (s) => s === 200);
+        ? probe(
+            fetchImpl,
+            `${base}/models/${encodeURIComponent(l.model)}`,
+            { headers: { 'x-goog-api-key': l.key } },
+            timeoutMs,
+            (s) => s === 200,
+          )
+        : probe(
+            fetchImpl,
+            `${base}/models/${encodeURIComponent(l.model)}`,
+            { headers: { Authorization: `Bearer ${l.key}` } },
+            timeoutMs,
+            (s) => s === 200,
+          );
     // Gemini answers 400 API_KEY_INVALID for a bad key.
     jobs.push(['decoder', req.then((r) => (!r.ok && /HTTP 400/.test(r.reason) ? { ok: false, reason: 'key rejected (HTTP 400)' } : r))]);
   }
   if (keys.sarvam) {
-    jobs.push(['tts', probe(fetchImpl, keys.sarvam.url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': keys.sarvam.key }, body: '{}' }, timeoutMs, auth)]);
+    jobs.push([
+      'tts',
+      probe(
+        fetchImpl,
+        keys.sarvam.url,
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': keys.sarvam.key }, body: '{}' },
+        timeoutMs,
+        auth,
+      ),
+    ]);
   }
   if (keys.twilio) {
     const t = keys.twilio;
     jobs.push([
       'alerts',
-      probe(fetchImpl, `${t.url.replace(/\/$/, '')}/Accounts/${encodeURIComponent(t.sid)}.json`, { headers: { Authorization: `Basic ${Buffer.from(`${t.user}:${t.pass}`).toString('base64')}` } }, timeoutMs, (s) => s === 200),
+      probe(
+        fetchImpl,
+        `${t.url.replace(/\/$/, '')}/Accounts/${encodeURIComponent(t.sid)}.json`,
+        { headers: { Authorization: `Basic ${Buffer.from(`${t.user}:${t.pass}`).toString('base64')}` } },
+        timeoutMs,
+        (s) => s === 200,
+      ),
     ]);
   }
   const out: Partial<Record<Stage, PingResult>> = {};
@@ -180,9 +228,7 @@ export async function resolveEngines(opts: { keys?: Keys; ping?: boolean; fetchI
   const started = Date.now();
   let pings: Partial<Record<Stage, PingResult>> = {};
   if (ping && (keys.wispr || keys.llm || keys.sarvam || keys.twilio)) {
-    const timeout = new Promise<Partial<Record<Stage, PingResult>>>((resolve) =>
-      setTimeout(() => resolve({}), budget).unref(),
-    );
+    const timeout = new Promise<Partial<Record<Stage, PingResult>>>((resolve) => setTimeout(() => resolve({}), budget).unref());
     pings = await Promise.race([pingAll(keys, opts.fetchImpl, opts.timeoutMs ?? 3000).catch(() => ({})), timeout]);
   }
   const stages = plan(keys, pings);
@@ -190,6 +236,11 @@ export async function resolveEngines(opts: { keys?: Keys; ping?: boolean; fetchI
   engines.stt = stages.stt.engine === 'wispr-flow' ? 'wispr' : 'local';
   engines.decoder = stages.decoder.engine === 'hybrid' ? 'hybrid' : 'phonetic';
   engines.tts = stages.tts.engine === 'sarvam' ? 'sarvam' : stages.tts.engine === 'piper' ? 'piper' : 'browser';
-  log.info('engine_check', { summary: summary(stages), ms: Date.now() - started, pinged: Object.keys(pings), stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.engine])) });
+  log.info('engine_check', {
+    summary: summary(stages),
+    ms: Date.now() - started,
+    pinged: Object.keys(pings),
+    stages: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.engine])),
+  });
   return stages;
 }

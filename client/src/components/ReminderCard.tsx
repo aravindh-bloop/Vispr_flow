@@ -37,7 +37,12 @@ export function dueItems(routine: RoutineItem[], answers: Answers, snoozed: Reco
       const [h, mm] = r.time.split(':').map(Number);
       const since = m - (h * 60 + (mm || 0));
       const key = routineKey(r);
-      return since >= 0 && since <= WINDOW_MIN && !(answers[key] === 'taken' || answers[key] === 'skipped') && !((snoozed[key] ?? 0) > now.getTime());
+      return (
+        since >= 0 &&
+        since <= WINDOW_MIN &&
+        !(answers[key] === 'taken' || answers[key] === 'skipped') &&
+        !((snoozed[key] ?? 0) > now.getTime())
+      );
     })
     .sort((a, b) => (a.type === b.type ? a.time.localeCompare(b.time) : a.type === 'medicine' ? -1 : 1));
 }
@@ -78,8 +83,6 @@ export function ReminderCard() {
   const item = due[0];
   const lang: Lang = uiLang;
 
-
-
   if (!item || !profile) return null;
   const key = routineKey(item);
 
@@ -102,13 +105,20 @@ export function ReminderCard() {
     const [n, e] = t(k, lang);
     return (
       <>
-        {n && <span className="block text-[min(22px,14cqi)]" lang={lang}>{n}</span>}
+        {n && (
+          <span className="block text-[min(22px,14cqi)]" lang={lang}>
+            {n}
+          </span>
+        )}
         <span className={n ? 'block text-[min(18px,13cqi)] font-semibold opacity-80' : 'block'}>{e}</span>
       </>
     );
   };
   return (
-    <aside role="alert" className="mx-3 mt-3 animate-enter rounded-3xl border-4 border-accent bg-panel p-4 shadow-xl sm:mx-auto sm:w-full sm:max-w-xl">
+    <aside
+      role="alert"
+      className="mx-3 mt-3 animate-enter rounded-3xl border-4 border-accent bg-panel p-4 shadow-xl sm:mx-auto sm:w-full sm:max-w-xl"
+    >
       <p className="text-[28px] font-extrabold leading-tight">
         <span aria-hidden>{item.type === 'medicine' ? '💊' : '🍚'} </span>
         {native ?? english}
@@ -116,13 +126,25 @@ export function ReminderCard() {
       </p>
       {native && <p className="text-[20px] opacity-80">{english}</p>}
       <div className="mt-3 grid grid-cols-3 gap-2 [&>button]:min-w-0">
-        <button type="button" onClick={() => answer('taken')} className="@container min-h-20 rounded-2xl bg-ok px-1 text-[min(22px,15cqi)] font-bold text-on-bright">
+        <button
+          type="button"
+          onClick={() => answer('taken')}
+          className="@container min-h-20 rounded-2xl bg-ok px-1 text-[min(22px,15cqi)] font-bold text-on-bright"
+        >
           ✓ {label(item.type === 'medicine' ? 'taken' : 'eaten')}
         </button>
-        <button type="button" onClick={() => answer('snoozed')} className="@container min-h-20 rounded-2xl border-2 border-paper/40 px-1 text-[min(22px,15cqi)] font-bold">
+        <button
+          type="button"
+          onClick={() => answer('snoozed')}
+          className="@container min-h-20 rounded-2xl border-2 border-paper/40 px-1 text-[min(22px,15cqi)] font-bold"
+        >
           ⏰ {label('later')}
         </button>
-        <button type="button" onClick={() => answer('skipped')} className="@container min-h-20 rounded-2xl border-2 border-paper/40 px-1 text-[min(22px,15cqi)] font-bold">
+        <button
+          type="button"
+          onClick={() => answer('skipped')}
+          className="@container min-h-20 rounded-2xl border-2 border-paper/40 px-1 text-[min(22px,15cqi)] font-bold"
+        >
           ✗ {label('skip')}
         </button>
       </div>

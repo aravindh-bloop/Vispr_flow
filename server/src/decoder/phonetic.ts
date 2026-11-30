@@ -167,12 +167,18 @@ export function evidenceOf(similarity: number): number {
   return Math.max(0, (similarity - DECODER.CHANCE_SIM) / (1 - DECODER.CHANCE_SIM));
 }
 
+/** Confidence → route: ≥ SPEAK_AT speak, ≥ PICK_AT show cards, otherwise ask again. */
 export function routeFor(confidence: number): Route {
   if (confidence >= DECODER.SPEAK_AT) return 'speak';
   if (confidence >= DECODER.PICK_AT) return 'pick';
   return 'retry';
 }
 
+/**
+ * The keyless phonetic decoder: scores every phrase (native text, English meaning, learned speech forms) against
+ * what was heard, applies context priors (time, routine, listener's question), calibrates confidence, checks
+ * emergency keywords, and ranks cards — card 1 greedy (posterior mean), cards 2–3 Thompson-sampled.
+ */
 export function decode(input: DecodeInput): DecodeResult {
   const started = performance.now();
   const policy: DecodePolicy = input.policy ?? (input.arms ? 'bandit' : 'none');
@@ -188,7 +194,15 @@ export function decode(input: DecodeInput): DecodeResult {
     ms: performance.now() - started,
   });
   if (!heard.compact || input.phrases.length === 0) {
-    return done({ candidates: [], pool: [], route: 'retry', topConfidence: 0, emergency: Boolean(keyword), emergencyReason: keyword && `keyword "${keyword}"`, explored: false });
+    return done({
+      candidates: [],
+      pool: [],
+      route: 'retry',
+      topConfidence: 0,
+      emergency: Boolean(keyword),
+      emergencyReason: keyword && `keyword "${keyword}"`,
+      explored: false,
+    });
   }
 
   // 1–3. similarity → evidence, context prior; the bandit pool is the top-K by similarity.
@@ -197,21 +211,25 @@ export function decode(input: DecodeInput): DecodeResult {
   const keywordHit = (p: PhraseRecord) => {
     if (!keyword) return false;
     const t = textsFor(p);
-    return [p.textNative, p.meaningEn, t.ta, t.hi].some((x) => Boolean(x) && formOf(x!).compact.includes(keyword));
+    return [p.textNative, p.meaningEn, t.ta, t.hi].some((x) => typeof x === 'string' && x !== '' && formOf(x).compact.includes(keyword));
   };
-  const scored = input.phrases.map((phrase) => ({ phrase, ...bestMatch(heard, phrase, input.spokenLang) })).sort((a, b) => b.similarity - a.similarity);
+  const scored = input.phrases
+    .map((phrase) => ({ phrase, ...bestMatch(heard, phrase, input.spokenLang) }))
+    .sort((a, b) => b.similarity - a.similarity);
   const top = scored.slice(0, BANDIT.TOP_K);
   // The emergency phrase must be a candidate even when it didn't sound closest.
-  const keywordExtra = scored.slice(BANDIT.TOP_K).filter((c) => keywordHit(c.phrase)).slice(0, 2);
-  const pool = [...top, ...keywordExtra]
-    .map((c) => {
-      const evidence = evidenceOf(c.similarity);
-      const prior = contextPrior(c.phrase, input.ctx);
-      const contextKey = `${prefix}|${simBucket(c.similarity)}`;
-      const post = policy === 'bandit' ? posterior(input.arms!, input.profileId, c.phrase.id, contextKey) : null;
-      const factor = policy === 'bandit' ? 0.5 + post!.mean : policy === 'fixed' ? c.phrase.weight : 1;
-      return { ...c, evidence, prior, contextKey, posterior: post, meanScore: evidence * prior.multiplier * factor };
-    });
+  const keywordExtra = scored
+    .slice(BANDIT.TOP_K)
+    .filter((c) => keywordHit(c.phrase))
+    .slice(0, 2);
+  const pool = [...top, ...keywordExtra].map((c) => {
+    const evidence = evidenceOf(c.similarity);
+    const prior = contextPrior(c.phrase, input.ctx);
+    const contextKey = `${prefix}|${simBucket(c.similarity)}`;
+    const post = policy === 'bandit' && input.arms ? posterior(input.arms, input.profileId, c.phrase.id, contextKey) : null;
+    const factor = post ? 0.5 + post.mean : policy === 'fixed' ? c.phrase.weight : 1;
+    return { ...c, evidence, prior, contextKey, posterior: post, meanScore: evidence * prior.multiplier * factor };
+  });
 
   // 4–5. calibrated confidence from posterior means only (deterministic).
   const maxScore = Math.max(...pool.map((c) => c.meanScore));
@@ -232,8 +250,16 @@ export function decode(input: DecodeInput): DecodeResult {
   const bestKnown = route === 'speak' ? byConfidence[0] : [...withConf].sort((a, b) => b.meanScore - a.meanScore)[0];
   const sampled = (cs: typeof withConf): Ranked[] => {
     // Thompson score uses evidence as its similarity term.
-    const inputs = cs.map((c) => ({ ...c, phraseId: c.phrase.id, similarity: c.evidence, rawSimilarity: c.similarity, prior: c.prior.multiplier, priorInfo: c.prior }));
-    return thompsonRank(input.arms!, input.profileId, inputs, rng).map((c) => ({ ...c, similarity: c.rawSimilarity, prior: c.priorInfo }));
+    const inputs = cs.map((c) => ({
+      ...c,
+      phraseId: c.phrase.id,
+      similarity: c.evidence,
+      rawSimilarity: c.similarity,
+      prior: c.prior.multiplier,
+      priorInfo: c.prior,
+    }));
+    if (!input.arms) return byMean(cs);
+    return thompsonRank(input.arms, input.profileId, inputs, rng).map((c) => ({ ...c, similarity: c.rawSimilarity, prior: c.priorInfo }));
   };
   const byMean = (cs: typeof withConf): Ranked[] => cs.map((c) => ({ ...c, theta: c.posterior?.mean ?? null }));
 
@@ -246,8 +272,15 @@ export function decode(input: DecodeInput): DecodeResult {
   } else {
     ordered = byMean(route === 'speak' ? byConfidence : [bestKnown, ...byConfidence.filter((c) => c !== bestKnown)]);
   }
-  const meanOrder = [bestKnown, ...byConfidence.filter((c) => c !== bestKnown)].slice(0, DECODER.TOP_N).map((c) => c.phrase.id).join();
-  const explored = ordered.slice(0, DECODER.TOP_N).map((c) => c.phrase.id).join() !== meanOrder;
+  const meanOrder = [bestKnown, ...byConfidence.filter((c) => c !== bestKnown)]
+    .slice(0, DECODER.TOP_N)
+    .map((c) => c.phrase.id)
+    .join();
+  const explored =
+    ordered
+      .slice(0, DECODER.TOP_N)
+      .map((c) => c.phrase.id)
+      .join() !== meanOrder;
 
   // 7. Emergency override: the emergency phrase goes to card 1, above everything else.
   //    Keyword → the phrase containing that keyword (வலி → "I am in pain"), preferring is_emergency phrases;
@@ -285,7 +318,15 @@ export function decode(input: DecodeInput): DecodeResult {
   const emergencyPhrase = forced?.phrase.isEmergency && forced.confidence >= DECODER.EMERGENCY_PHRASE_MIN_CONF ? forced : undefined;
   const emergencyReason = keyword ? `keyword "${keyword}"` : emergencyPhrase ? `phrase "${emergencyPhrase.phrase.meaningEn}"` : undefined;
   const poolOut = withConf.map((c) => ({ phraseId: c.phrase.id, confidence: round(c.confidence), contextKey: c.contextKey }));
-  return done({ candidates, pool: poolOut, route: finalRoute, topConfidence: round(topConfidence), emergency: Boolean(emergencyReason), emergencyReason, explored });
+  return done({
+    candidates,
+    pool: poolOut,
+    route: finalRoute,
+    topConfidence: round(topConfidence),
+    emergency: Boolean(emergencyReason),
+    emergencyReason,
+    explored,
+  });
 }
 
 function round(x: number): number {

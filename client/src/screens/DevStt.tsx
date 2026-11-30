@@ -42,7 +42,13 @@ export default function DevStt() {
       const id = Date.now();
       const entry: Entry = {
         id,
-        rec: { durationMs: r.durationMs, speechDetected: r.speechDetected, stopReason: r.stopReason, url: URL.createObjectURL(r.wav), kb: Math.round(r.wav.size / 1024) },
+        rec: {
+          durationMs: r.durationMs,
+          speechDetected: r.speechDetected,
+          stopReason: r.stopReason,
+          url: URL.createObjectURL(r.wav),
+          kb: Math.round(r.wav.size / 1024),
+        },
       };
       setEntries((es) => [entry, ...es]);
       setBusy(true);
@@ -71,7 +77,12 @@ export default function DevStt() {
       <header className="flex flex-wrap items-center justify-between gap-4 px-6 pt-6">
         <h1 className="text-[36px] font-extrabold">STT test</h1>
         <div className="flex flex-wrap gap-3">
-          <BigButton variant="secondary" className="text-[24px]" disabled={active} onClick={() => setLangIdx((i) => (i + 1) % LANG_SETS.length)}>
+          <BigButton
+            variant="secondary"
+            className="text-[24px]"
+            disabled={active}
+            onClick={() => setLangIdx((i) => (i + 1) % LANG_SETS.length)}
+          >
             {set.label}
           </BigButton>
           <BigButton variant="secondary" className="text-[24px]" disabled={active} onClick={() => setAutoListen((a) => !a)}>
@@ -102,7 +113,9 @@ export default function DevStt() {
           )}
           {status && <Label k={status} lang={set.ui} />}
           {rec.state === 'recording' && rec.silenceMs > 0 && (
-            <p className="text-[20px] opacity-70">silence {(rec.silenceMs / 1000).toFixed(1)} s / {RECORDER.SILENCE_END_MS / 1000} s</p>
+            <p className="text-[20px] opacity-70">
+              silence {(rec.silenceMs / 1000).toFixed(1)} s / {RECORDER.SILENCE_END_MS / 1000} s
+            </p>
           )}
           {rec.error && <p className="text-danger">Mic error: {rec.error.message}</p>}
         </div>

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { decideMode, type Detected } from '../../client/src/language';
 import {
-  nextStep, parseArea, parseLevel, parseYesNo, redFlags, suggestEmergency, summaryText, triggerOf, type TriageState,
+  nextStep,
+  parseArea,
+  parseLevel,
+  parseYesNo,
+  redFlags,
+  suggestEmergency,
+  summaryText,
+  triggerOf,
+  type TriageState,
 } from '../../client/src/triage';
 
 describe('triage branches', () => {

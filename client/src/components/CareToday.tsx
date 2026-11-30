@@ -11,7 +11,10 @@ export function CareToday({ profileId, today, onToast }: { profileId: number; to
   const [care, setCare] = useState<CareState | null>(null);
   const date = localDate();
   useEffect(() => {
-    api.care(profileId, date).then(setCare).catch(() => setCare(null));
+    api
+      .care(profileId, date)
+      .then(setCare)
+      .catch(() => setCare(null));
   }, [profileId, date]);
 
   const share = async () => {
@@ -54,13 +57,21 @@ export function CareToday({ profileId, today, onToast }: { profileId: number; to
           <h3 className="mb-2 text-[22px] font-semibold opacity-85">Medicines taken, last 7 days</h3>
           <table className="w-full table-fixed text-center text-[18px]">
             <thead>
-              <tr>{care.adherence.map((d) => <th key={d.date} className="font-normal opacity-70">{dayName(d.date)}</th>)}</tr>
+              <tr>
+                {care.adherence.map((d) => (
+                  <th key={d.date} className="font-normal opacity-70">
+                    {dayName(d.date)}
+                  </th>
+                ))}
+              </tr>
             </thead>
             <tbody>
               <tr>
                 {care.adherence.map((d) => (
                   <td key={d.date} className="py-1">
-                    <span className={`inline-flex min-w-10 justify-center rounded-xl px-1 py-1 font-bold ${d.taken >= d.due ? 'bg-ok text-on-bright' : 'bg-panel-2'}`}>
+                    <span
+                      className={`inline-flex min-w-10 justify-center rounded-xl px-1 py-1 font-bold ${d.taken >= d.due ? 'bg-ok text-on-bright' : 'bg-panel-2'}`}
+                    >
                       {d.taken}/{d.due}
                     </span>
                   </td>
@@ -83,7 +94,16 @@ export function CareToday({ profileId, today, onToast }: { profileId: number; to
                 <li key={i}>
                   {a?.icon} {a?.name.en ?? p.area}
                   {p.level !== null && <b> {p.level}/10</b>}
-                  <span className="opacity-70"> · {new Date(`${p.at.replace(' ', 'T')}Z`).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                  <span className="opacity-70">
+                    {' '}
+                    ·{' '}
+                    {new Date(`${p.at.replace(' ', 'T')}Z`).toLocaleString(undefined, {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </span>
                 </li>
               );
             })}

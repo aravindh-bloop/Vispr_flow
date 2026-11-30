@@ -14,6 +14,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
+    // The browser console is the only log a client-side render error can reach (no telemetry by design).
+    // eslint-disable-next-line no-console
     console.error('Vispr Flow screen error', error, info.componentStack);
   }
 
@@ -26,13 +28,25 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       <div role="alert" className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-10 text-center">
         <p className="text-[36px] font-extrabold">Something went wrong on this screen.</p>
         <p className="text-[24px] opacity-80">Tiles and SOS still work.</p>
-        <button type="button" onClick={() => go('/tiles')} className="min-h-20 w-full max-w-md rounded-3xl bg-accent px-6 text-[32px] font-bold text-on-bright">
+        <button
+          type="button"
+          onClick={() => go('/tiles')}
+          className="min-h-20 w-full max-w-md rounded-3xl bg-accent px-6 text-[32px] font-bold text-on-bright"
+        >
           🔲 Open tiles
         </button>
-        <button type="button" onClick={() => go('/emergency')} className="min-h-20 w-full max-w-md rounded-3xl bg-sos px-6 text-[32px] font-bold text-white">
+        <button
+          type="button"
+          onClick={() => go('/emergency')}
+          className="min-h-20 w-full max-w-md rounded-3xl bg-sos px-6 text-[32px] font-bold text-white"
+        >
           🆘 SOS
         </button>
-        <button type="button" onClick={() => window.location.reload()} className="min-h-20 w-full max-w-md rounded-3xl border-2 border-paper/40 px-6 text-[28px] font-bold">
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="min-h-20 w-full max-w-md rounded-3xl border-2 border-paper/40 px-6 text-[28px] font-bold"
+        >
           ↻ Reload
         </button>
         <p className="text-[18px] opacity-60">{this.state.error.message}</p>

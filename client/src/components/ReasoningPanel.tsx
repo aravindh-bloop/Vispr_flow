@@ -4,7 +4,11 @@ import { t, type Lang } from '../i18n';
 
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
 const MATCH: Record<string, string> = {
-  native: 'the phrase', 'native-part': 'part of the phrase', meaning: 'the English meaning', 'meaning-part': 'part of the English meaning', variant: 'a form you confirmed before',
+  native: 'the phrase',
+  'native-part': 'part of the phrase',
+  meaning: 'the English meaning',
+  'meaning-part': 'part of the English meaning',
+  variant: 'a form you confirmed before',
 };
 
 export function ReasoningPanel({ res, lang, open }: { res: UnderstandResponse; lang: Lang; open: boolean }) {
@@ -13,15 +17,18 @@ export function ReasoningPanel({ res, lang, open }: { res: UnderstandResponse; l
   return (
     <details open={open} className="w-full rounded-3xl border-2 border-paper/20 bg-panel p-4 text-[20px] [overflow-wrap:break-word]">
       <summary className="min-h-12 cursor-pointer py-2 text-[24px] font-bold">
-        🔍 {native ? `${native} · ` : ''}{english}
+        🔍 {native ? `${native} · ` : ''}
+        {english}
       </summary>
       <div className="mt-2 flex flex-col gap-3">
         <p>
-          Heard <b>“{res.heardText || '…'}”</b> ({res.sttEngine}) → sounds like <code className="rounded bg-ink px-1">{res.heardPhonetic || '—'}</code>
+          Heard <b>“{res.heardText || '…'}”</b> ({res.sttEngine}) → sounds like{' '}
+          <code className="rounded bg-ink px-1">{res.heardPhonetic || '—'}</code>
         </p>
         <p>
-          Decision: <b>{res.route === 'speak' ? 'speak it (≥ 80%)' : res.route === 'pick' ? 'ask with 3 cards (50–80%)' : 'ask again (< 50%)'}</b> · decoder:{' '}
-          {res.decoderEngine === 'hybrid' ? 'AI + phonetic' : 'phonetic'}
+          Decision:{' '}
+          <b>{res.route === 'speak' ? 'speak it (≥ 80%)' : res.route === 'pick' ? 'ask with 3 cards (50–80%)' : 'ask again (< 50%)'}</b> ·
+          decoder: {res.decoderEngine === 'hybrid' ? 'AI + phonetic' : 'phonetic'}
           {res.emergency && ` · emergency (${res.emergencyReason})`}
           {res.bandit && ` · context ${res.bandit.contextKey}${res.bandit.explored ? ' · cards 2–3 explored' : ''}`}
         </p>
@@ -47,16 +54,28 @@ export function ReasoningPanel({ res, lang, open }: { res: UnderstandResponse; l
                     : `Learned reliability ${pct(c.posterior.mean)} (nothing confirmed in this context yet${c.posterior.mean !== 0.5 ? '; from other contexts' : ''})`}
                 </p>
               )}
-              {f && <p>AI {pct(f.llmConfidence)} + phonetic {pct(f.phoneticConfidence)}{f.medicalCapped ? ' · health topic: capped at 79% so you confirm' : ''}</p>}
+              {f && (
+                <p>
+                  AI {pct(f.llmConfidence)} + phonetic {pct(f.phoneticConfidence)}
+                  {f.medicalCapped ? ' · health topic: capped at 79% so you confirm' : ''}
+                </p>
+              )}
             </div>
           );
         })}
-        {fused?.filter((f) => f.freeText).map((f, i) => (
-          <div key={`free-${i}`} className="rounded-2xl bg-ink p-3">
-            <p className="text-[22px] font-bold">💬 {f.textEn} — {pct(f.confidence)}</p>
-            <p>New sentence from the AI decoder (not in the phrase bank): 85% of its {pct(f.llmConfidence)}{f.medicalCapped ? ' · health topic: capped at 79%' : ''}</p>
-          </div>
-        ))}
+        {fused
+          ?.filter((f) => f.freeText)
+          .map((f, i) => (
+            <div key={`free-${i}`} className="rounded-2xl bg-ink p-3">
+              <p className="text-[22px] font-bold">
+                💬 {f.textEn} — {pct(f.confidence)}
+              </p>
+              <p>
+                New sentence from the AI decoder (not in the phrase bank): 85% of its {pct(f.llmConfidence)}
+                {f.medicalCapped ? ' · health topic: capped at 79%' : ''}
+              </p>
+            </div>
+          ))}
       </div>
     </details>
   );

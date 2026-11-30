@@ -48,6 +48,7 @@ export function syllableDistance(heard: Syllable[], target: Syllable[]): number 
   return prev[m];
 }
 
+/** 1 − (syllable edit distance / longer length), in [0,1]. */
 export function syllableSimilarity(heard: Syllable[], target: Syllable[]): number {
   const len = Math.max(heard.length, target.length);
   if (len === 0) return 0;
@@ -91,6 +92,7 @@ export function jaroWinkler(a: string, b: string): number {
 /** A pre-processed phonetic form, so the hot loop doesn't re-syllabify phrase texts. */
 export type Form = { phonetic: string; compact: string; syllables: Syllable[] };
 
+/** Pre-computes the compact and syllabified forms of a phonetic string. */
 export function makeForm(phonetic: string): Form {
   return { phonetic, compact: phonetic.replace(/\s+/g, ''), syllables: syllabify(phonetic) };
 }
@@ -104,6 +106,7 @@ export function formSimilarity(heard: Form, target: Form): number {
   );
 }
 
+/** Phonetic similarity of two phonetic strings in [0,1] (see formSimilarity). */
 export function similarity(aPhonetic: string, bPhonetic: string): number {
   return formSimilarity(makeForm(aPhonetic), makeForm(bPhonetic));
 }

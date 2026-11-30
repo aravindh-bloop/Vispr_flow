@@ -129,7 +129,8 @@ export class Recorder {
     if (this._state !== 'idle') return;
     try {
       // Browsers only expose the microphone on https:// or localhost.
-      if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('Microphone needs a secure (https) page'), { name: 'InsecureContextError' });
+      if (!navigator.mediaDevices?.getUserMedia)
+        throw Object.assign(new Error('Microphone needs a secure (https) page'), { name: 'InsecureContextError' });
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
@@ -158,9 +159,19 @@ export class Recorder {
 
     const now = performance.now();
     Object.assign(this, {
-      chunks: [], chunkSamples: 0, openedAt: now, recordStartedAt: now, calibration: [], calibrated: false,
-      noiseFloor: 0, tapToStop: Boolean(opts.tapToStop), autoListen: Boolean(opts.autoListen),
-      speechStarted: false, lastVoiceAt: 0, voicedSince: 0, paused: false,
+      chunks: [],
+      chunkSamples: 0,
+      openedAt: now,
+      recordStartedAt: now,
+      calibration: [],
+      calibrated: false,
+      noiseFloor: 0,
+      tapToStop: Boolean(opts.tapToStop),
+      autoListen: Boolean(opts.autoListen),
+      speechStarted: false,
+      lastVoiceAt: 0,
+      voicedSince: 0,
+      paused: false,
     });
     this.setState(this.autoListen ? 'armed' : 'recording');
     this.timer = setInterval(() => this.tick(), RECORDER.TICK_MS);
@@ -184,7 +195,7 @@ export class Recorder {
     if (this._state === 'armed') {
       const keep = (RECORDER.PREROLL_MS / 1000) * this.sampleRate;
       while (this.chunks.length > 1 && this.chunkSamples - this.chunks[0].length >= keep) {
-        this.chunkSamples -= this.chunks.shift()!.length;
+        this.chunkSamples -= this.chunks.shift()?.length ?? 0;
       }
     }
   }

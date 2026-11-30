@@ -53,9 +53,13 @@ export function collapseRepeats(text: string, maxN = 4): string {
 
 /** Whisper's stock outputs for noise / silence (from its training subtitles), when they are the whole transcript. */
 const NOISE_TRANSCRIPTS = [
-  /^(thanks|thank you) for watching[.!]*$/i, /subscribe/i, /subtitles? (by|from)/i, /amara\.org/i,
+  /^(thanks|thank you) for watching[.!]*$/i,
+  /subscribe/i,
+  /subtitles? (by|from)/i,
+  /amara\.org/i,
   /^\W*(inaudible|music|applause|silence|noise|laughter)\W*$/i,
 ];
+/** Empty, or one of Whisper's known hallucinations on silence/noise ("Thanks for watching", "[Music]"). */
 export function isNoiseTranscript(text: string): boolean {
   const t = text.trim();
   return !t || NOISE_TRANSCRIPTS.some((r) => r.test(t));
@@ -63,7 +67,11 @@ export function isNoiseTranscript(text: string): boolean {
 
 /** Whisper loop that collapseRepeats can't catch: a phrase of 2+ words repeated (often cut off at the token cap). */
 export function looksLikeLoop(text: string): boolean {
-  const words = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  const words = text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
   for (let n = 2; n <= 4; n++) {
     const seen = new Map<string, number>();
     for (let i = 0; i + n <= words.length; i++) {

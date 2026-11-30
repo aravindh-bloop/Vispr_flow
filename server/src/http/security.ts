@@ -43,7 +43,11 @@ function limiter(name: string, perMinute: number): RequestHandler {
     handler: (req, res) => {
       metrics.errors.inc({ kind: 'rate_limited', route: name });
       log.warn('rate_limited', { route: name, ip: req.ip });
-      res.status(429).json({ ok: false, error: 'rate_limited', detail: `Too many requests (limit ${perMinute} per minute). Wait a moment and try again.` });
+      res.status(429).json({
+        ok: false,
+        error: 'rate_limited',
+        detail: `Too many requests (limit ${perMinute} per minute). Wait a moment and try again.`,
+      });
     },
   });
 }

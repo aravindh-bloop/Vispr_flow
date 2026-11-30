@@ -17,7 +17,16 @@ import { say, t } from '../i18n';
 import { sendOrQueue } from '../offline';
 import { useApp } from '../state';
 import {
-  nextStep, parseArea, parseLevel, parseYesNo, questionFor, suggestEmergency, summaryText, triggerOf, type AreaId, type TriageState,
+  nextStep,
+  parseArea,
+  parseLevel,
+  parseYesNo,
+  questionFor,
+  suggestEmergency,
+  summaryText,
+  triggerOf,
+  type AreaId,
+  type TriageState,
 } from '../triage';
 
 const levelFill = (n: number) => (n <= 3 ? 'bg-ok' : n <= 6 ? 'bg-warn' : 'bg-danger');
@@ -65,13 +74,22 @@ export default function Triage() {
         let applied = false;
         if (step === 'where') {
           const a = parseArea(text);
-          if (a) (applied = true), setS((x) => ({ ...x, area: a }));
+          if (a) {
+            applied = true;
+            setS((x) => ({ ...x, area: a }));
+          }
         } else if (step === 'level') {
           const n = parseLevel(text);
-          if (n !== null) (applied = true), setS((x) => ({ ...x, level: n }));
+          if (n !== null) {
+            applied = true;
+            setS((x) => ({ ...x, level: n }));
+          }
         } else if (step === 'worse' || step === 'redflags') {
           const yn = parseYesNo(text);
-          if (yn !== null) (applied = true), setS((x) => (step === 'worse' ? { ...x, worse: yn } : { ...x, redFlag: yn }));
+          if (yn !== null) {
+            applied = true;
+            setS((x) => (step === 'worse' ? { ...x, worse: yn } : { ...x, redFlag: yn }));
+          }
         }
         if (!applied) {
           setNote(`“${text}” — ${t('notCaught', uiLang)[0] ?? t('notCaught', uiLang)[1]}`);
@@ -96,7 +114,8 @@ export default function Triage() {
   };
 
   const logPain = () => {
-    if (s.area && s.area !== 'none') void sendOrQueue('/api/care/log', { profileId: profile.id, kind: 'pain', area: s.area, level: s.level ?? null, date: localDate() });
+    if (s.area && s.area !== 'none')
+      void sendOrQueue('/api/care/log', { profileId: profile.id, kind: 'pain', area: s.area, level: s.level ?? null, date: localDate() });
   };
 
   const decide = async (emergency: boolean) => {
@@ -120,7 +139,10 @@ export default function Triage() {
   };
 
   const suggest = suggestEmergency(s);
-  const [qNative, qEn] = [step === 'decide' ? t('isEmergency', uiLang)[0] : questionFor(step, s, replyLang), step === 'decide' ? t('isEmergency', uiLang)[1] : questionFor(step, s, 'en')];
+  const [qNative, qEn] = [
+    step === 'decide' ? t('isEmergency', uiLang)[0] : questionFor(step, s, replyLang),
+    step === 'decide' ? t('isEmergency', uiLang)[1] : questionFor(step, s, 'en'),
+  ];
 
   return (
     <div className="flex min-h-full flex-col">
@@ -128,16 +150,26 @@ export default function Triage() {
       <ScreenHeader title="triageTitle" lang={uiLang} subtitle={profile.name} />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-5 py-4">
         <div className="flex items-center gap-3 rounded-2xl border-2 border-warn px-4 py-3" role="note">
-          <span aria-hidden className="text-[28px]">⚕️</span>
-          <span className="min-w-0 flex-1 text-[20px] font-semibold"><Bilingual k="disclaimer" lang={uiLang} /></span>
-          <a href="tel:108" className="flex min-h-14 shrink-0 items-center rounded-xl bg-danger px-3 text-[20px] font-bold text-on-bright">📞 108</a>
+          <span aria-hidden className="text-[28px]">
+            ⚕️
+          </span>
+          <span className="min-w-0 flex-1 text-[20px] font-semibold">
+            <Bilingual k="disclaimer" lang={uiLang} />
+          </span>
+          <a href="tel:108" className="flex min-h-14 shrink-0 items-center rounded-xl bg-danger px-3 text-[20px] font-bold text-on-bright">
+            📞 108
+          </a>
         </div>
 
         <section className="animate-enter rounded-3xl bg-panel p-5 text-center" aria-live="polite" key={step}>
-          <p className="text-[34px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={replyLang}>{qNative ?? qEn}</p>
+          <p className="text-[34px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={replyLang}>
+            {qNative ?? qEn}
+          </p>
           {qNative && qNative !== qEn && <p className="text-[22px] opacity-80">{qEn}</p>}
           {step !== 'decide' && (rec.state === 'armed' || rec.state === 'recording') && (
-            <p className="mt-2 text-[20px] font-semibold text-listen">👂 <Bilingual k="answerByVoice" lang={uiLang} /></p>
+            <p className="mt-2 text-[20px] font-semibold text-listen">
+              👂 <Bilingual k="answerByVoice" lang={uiLang} />
+            </p>
           )}
           {note && <p className="mt-2 text-[20px] opacity-80 [overflow-wrap:break-word]">{note}</p>}
         </section>
@@ -151,8 +183,14 @@ export default function Triage() {
                 onClick={() => answer({ area: a.id as AreaId })}
                 className="@container flex min-h-28 min-w-0 flex-col items-center justify-center gap-1 rounded-3xl border-2 border-paper/20 bg-panel p-2 text-center active:scale-[0.98]"
               >
-                <span aria-hidden className="text-[40px] leading-none">{a.icon}</span>
-                {uiLang !== 'en' && <span className="max-w-full text-[min(24px,16cqi)] font-bold leading-tight" lang={uiLang}>{a.name[uiLang]}</span>}
+                <span aria-hidden className="text-[40px] leading-none">
+                  {a.icon}
+                </span>
+                {uiLang !== 'en' && (
+                  <span className="max-w-full text-[min(24px,16cqi)] font-bold leading-tight" lang={uiLang}>
+                    {a.name[uiLang]}
+                  </span>
+                )}
                 <span className="max-w-full text-[min(20px,14cqi)] leading-tight opacity-80">{a.name.en}</span>
               </button>
             ))}
@@ -170,8 +208,16 @@ export default function Triage() {
           <>
             <div className="grid grid-cols-4 gap-2" role="group" aria-label="Pain from 0 to 10">
               {PAIN_FACES.map((face, n) => (
-                <button key={n} type="button" aria-label={`${n} out of 10`} onClick={() => answer({ level: n })} className={`flex min-h-24 flex-col items-center justify-center rounded-2xl text-on-bright active:scale-[0.97] ${levelFill(n)}`}>
-                  <span aria-hidden className="text-[30px] leading-none">{face}</span>
+                <button
+                  key={n}
+                  type="button"
+                  aria-label={`${n} out of 10`}
+                  onClick={() => answer({ level: n })}
+                  className={`flex min-h-24 flex-col items-center justify-center rounded-2xl text-on-bright active:scale-[0.97] ${levelFill(n)}`}
+                >
+                  <span aria-hidden className="text-[30px] leading-none">
+                    {face}
+                  </span>
                   <span className="text-[30px] font-extrabold leading-none">{n}</span>
                 </button>
               ))}
@@ -185,7 +231,11 @@ export default function Triage() {
             <BigButton className="min-h-28 text-[34px]" onClick={() => answer(step === 'worse' ? { worse: true } : { redFlag: true })}>
               <Bilingual k="yes" lang={uiLang} />
             </BigButton>
-            <BigButton variant="secondary" className="min-h-28 text-[34px]" onClick={() => answer(step === 'worse' ? { worse: false } : { redFlag: false })}>
+            <BigButton
+              variant="secondary"
+              className="min-h-28 text-[34px]"
+              onClick={() => answer(step === 'worse' ? { worse: false } : { redFlag: false })}
+            >
               <Bilingual k="no" lang={uiLang} />
             </BigButton>
           </div>

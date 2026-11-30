@@ -24,8 +24,11 @@ export function describeEngines(h: Health): BannerInfo {
   const stages = h.stages;
   const failing = stages ? Object.values(stages).find((s) => s.fallback) : undefined;
   if (failing?.fallback) return { text: failing.fallback.message, tone: 'warn' };
-  const model = h.localStt === 'unavailable' && h.engines.stt === 'local' ? ' Local speech model unavailable — Quick phrases still work.' : '';
-  const anyCloud = stages ? Object.values(stages).some((s) => s.cloud) : h.engines.stt === 'wispr' || h.engines.decoder === 'hybrid' || h.engines.tts === 'sarvam';
+  const model =
+    h.localStt === 'unavailable' && h.engines.stt === 'local' ? ' Local speech model unavailable — Quick phrases still work.' : '';
+  const anyCloud = stages
+    ? Object.values(stages).some((s) => s.cloud)
+    : h.engines.stt === 'wispr' || h.engines.decoder === 'hybrid' || h.engines.tts === 'sarvam';
   if (!anyCloud) return { text: `No API keys found — running on Vispr Flow's local engine (private, offline).${model}`, tone: 'local' };
   const parts = stages
     ? (['stt', 'decoder', 'tts'] as Stage[]).map((k) => LABEL[stages[k].engine] ?? stages[k].engine)
@@ -40,7 +43,11 @@ function StageRow({ stage, s }: { stage: Stage; s: StageStatus }) {
         {STAGE_NAME[stage]}: {LABEL[s.engine]?.replace(/ active$/, '') ?? s.engine} {s.cloud ? '(cloud)' : '(local)'}
       </span>
       <span className="text-[15px] opacity-80">{s.reason}</span>
-      {s.fallback && <span className="text-[15px] font-bold">{s.fallback.message} ({s.fallback.reason})</span>}
+      {s.fallback && (
+        <span className="text-[15px] font-bold">
+          {s.fallback.message} ({s.fallback.reason})
+        </span>
+      )}
     </li>
   );
 }
@@ -51,13 +58,23 @@ export function EngineBanner() {
   const [open, setOpen] = useState(false);
   const info = health ? describeEngines(health) : null;
   const offline = !online || healthFailed;
-  const text = offline ? 'Offline — Quick phrases and SOS still work' : info?.text ?? 'Checking engine…';
-  const tone = offline || info?.tone === 'warn' ? 'bg-warn text-on-bright font-bold' : info?.tone === 'cloud' ? 'bg-ok text-on-bright' : 'bg-panel text-paper';
+  const text = offline ? 'Offline — Quick phrases and SOS still work' : (info?.text ?? 'Checking engine…');
+  const tone =
+    offline || info?.tone === 'warn'
+      ? 'bg-warn text-on-bright font-bold'
+      : info?.tone === 'cloud'
+        ? 'bg-ok text-on-bright'
+        : 'bg-panel text-paper';
   const stages = health?.stages;
   return (
     <div role="status" aria-live="polite" className={`${tone} w-full text-[16px] leading-snug`}>
       <button type="button" className="w-full px-4 py-2 text-center" aria-expanded={open} onClick={() => stages && setOpen((v) => !v)}>
-        {text} {stages && <span aria-hidden className="opacity-70">{open ? '▴' : 'ⓘ'}</span>}
+        {text}{' '}
+        {stages && (
+          <span aria-hidden className="opacity-70">
+            {open ? '▴' : 'ⓘ'}
+          </span>
+        )}
       </button>
       {open && stages && (
         <ul className="px-4 pb-2 text-left">

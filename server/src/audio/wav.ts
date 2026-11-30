@@ -17,9 +17,13 @@ export function parseWav(input: ArrayBuffer | Uint8Array, opts: { requireRate?: 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 44 || tag(view, 0) !== 'RIFF' || tag(view, 8) !== 'WAVE') throw new WavError('not a RIFF/WAVE file');
 
-  let format = 0, channels = 0, sampleRate = 0, bits = 0;
-  let dataOffset = -1, dataLength = 0;
-  for (let off = 12; off + 8 <= bytes.byteLength; ) {
+  let format = 0,
+    channels = 0,
+    sampleRate = 0,
+    bits = 0;
+  let dataOffset = -1,
+    dataLength = 0;
+  for (let off = 12; off + 8 <= bytes.byteLength;) {
     const id = tag(view, off);
     const size = view.getUint32(off + 4, true);
     const body = off + 8;

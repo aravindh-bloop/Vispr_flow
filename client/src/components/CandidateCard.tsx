@@ -2,7 +2,7 @@ import type { Candidate, Lang, Phrase } from '../api';
 import { buzz } from '../haptics';
 
 type Props = {
-  item: Pick<Candidate, 'icon' | 'texts' | 'meaningEn' | 'isEmergency'> & Partial<Pick<Candidate, 'freeText'>> | Phrase;
+  item: (Pick<Candidate, 'icon' | 'texts' | 'meaningEn' | 'isEmergency'> & Partial<Pick<Candidate, 'freeText'>>) | Phrase;
   lang: Lang;
   highlighted?: boolean;
   onClick: () => void;
@@ -33,10 +33,15 @@ export function CandidateCard({ item, lang, highlighted, onClick, confidence, co
       </span>
       {/* min-w-0 + anywhere-wrap: long Tamil words must wrap inside the card, never widen the page */}
       <span className="min-w-0 flex-1 [overflow-wrap:break-word]">
-        <span className={`block font-bold ${compact ? 'text-[min(28px,15cqi)]' : 'text-[min(34px,11cqi)]'} leading-tight`} lang={main === item.meaningEn ? 'en' : lang}>
+        <span
+          className={`block font-bold ${compact ? 'text-[min(28px,15cqi)]' : 'text-[min(34px,11cqi)]'} leading-tight`}
+          lang={main === item.meaningEn ? 'en' : lang}
+        >
           {main}
         </span>
-        {main !== item.meaningEn && <span className={`block opacity-80 ${compact ? 'text-[min(22px,14cqi)]' : 'text-[24px]'}`}>{item.meaningEn}</span>}
+        {main !== item.meaningEn && (
+          <span className={`block opacity-80 ${compact ? 'text-[min(22px,14cqi)]' : 'text-[24px]'}`}>{item.meaningEn}</span>
+        )}
         {'freeText' in item && item.freeText && <span className="block text-[20px] opacity-70">✨ AI suggestion — new sentence</span>}
       </span>
       {confidence !== undefined && <span className="text-[20px] opacity-70">{Math.round(confidence * 100)}%</span>}

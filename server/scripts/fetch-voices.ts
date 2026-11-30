@@ -33,6 +33,11 @@ for (const v of voices) {
     const res = await fetch(`${base}/${repoPath(v)}${ext}`);
     if (!res.ok) throw new Error(`${v}${ext}: HTTP ${res.status}`);
     fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
-    log('voice_file_ready', { voice: v, file: `${v}${ext}`, mb: Number((fs.statSync(file).size / 1e6).toFixed(1)), seconds: Number(((Date.now() - started) / 1000).toFixed(1)) });
+    log('voice_file_ready', {
+      voice: v,
+      file: `${v}${ext}`,
+      mb: Number((fs.statSync(file).size / 1e6).toFixed(1)),
+      seconds: Number(((Date.now() - started) / 1000).toFixed(1)),
+    });
   }
 }

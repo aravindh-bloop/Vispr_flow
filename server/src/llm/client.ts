@@ -16,16 +16,33 @@ import { log } from '../log.js';
 export type JsonSchema = Record<string, unknown>;
 export type JsonRequest = { name: string; system: string; user: string; schema: JsonSchema; maxOutputTokens?: number };
 
-type ProviderConfig = { provider: Exclude<LlmProvider, 'none'>; apiKey: string; model: string; baseUrl: string; timeoutMs: number; reasoningEffort?: string };
+type ProviderConfig = {
+  provider: Exclude<LlmProvider, 'none'>;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  timeoutMs: number;
+  reasoningEffort?: string;
+};
 
 export function activeProvider(): ProviderConfig | null {
   if (config.llmProvider === 'gemini' && config.geminiApiKey) {
-    return { provider: 'gemini', apiKey: config.geminiApiKey, model: config.geminiModel, baseUrl: config.geminiApiUrl, timeoutMs: config.llmTimeoutMs };
+    return {
+      provider: 'gemini',
+      apiKey: config.geminiApiKey,
+      model: config.geminiModel,
+      baseUrl: config.geminiApiUrl,
+      timeoutMs: config.llmTimeoutMs,
+    };
   }
   if (config.llmProvider === 'openai' && config.openaiApiKey) {
     return {
-      provider: 'openai', apiKey: config.openaiApiKey, model: config.openaiModel, baseUrl: config.openaiApiUrl,
-      timeoutMs: config.llmTimeoutMs, reasoningEffort: config.openaiReasoningEffort,
+      provider: 'openai',
+      apiKey: config.openaiApiKey,
+      model: config.openaiModel,
+      baseUrl: config.openaiApiUrl,
+      timeoutMs: config.llmTimeoutMs,
+      reasoningEffort: config.openaiReasoningEffort,
     };
   }
   return null;
@@ -96,11 +113,16 @@ type OpenAiResponse = {
 
 export function parseOpenAi(body: OpenAiResponse): { text: string } | { error: string } {
   if (body.error?.message) return { error: body.error.message };
-  if (body.status && body.status !== 'completed') return { error: `status ${body.status}${body.incomplete_details?.reason ? ` (${body.incomplete_details.reason})` : ''}` };
+  if (body.status && body.status !== 'completed')
+    return { error: `status ${body.status}${body.incomplete_details?.reason ? ` (${body.incomplete_details.reason})` : ''}` };
   const message = body.output?.find((o) => o.type === 'message');
   const refusal = message?.content?.find((c) => c.type === 'refusal');
   if (refusal) return { error: `refusal: ${refusal.refusal ?? ''}` };
-  const text = message?.content?.filter((c) => c.type === 'output_text').map((c) => c.text ?? '').join('') ?? '';
+  const text =
+    message?.content
+      ?.filter((c) => c.type === 'output_text')
+      .map((c) => c.text ?? '')
+      .join('') ?? '';
   return text ? { text } : { error: 'no output_text' };
 }
 
@@ -122,7 +144,16 @@ export async function generateJson(req: JsonRequest, provider: ProviderConfig | 
     if (!res.ok) {
       const detail = (body as { error?: { message?: string } }).error?.message ?? `HTTP ${res.status}`;
       log.warn('llm_failed', { ...meta, ms: Date.now() - started, status: res.status, reason: detail });
-      decoderFellBack(`HTTP ${res.status}: ${detail}`, res.status === 401 || res.status === 403 ? 'auth' : res.status === 429 ? 'rate_limited' : res.status >= 500 ? 'upstream' : 'bad_request');
+      decoderFellBack(
+        `HTTP ${res.status}: ${detail}`,
+        res.status === 401 || res.status === 403
+          ? 'auth'
+          : res.status === 429
+            ? 'rate_limited'
+            : res.status >= 500
+              ? 'upstream'
+              : 'bad_request',
+      );
       return null;
     }
     const parsed = provider.provider === 'gemini' ? parseGemini(body) : parseOpenAi(body);
@@ -137,7 +168,11 @@ export async function generateJson(req: JsonRequest, provider: ProviderConfig | 
     return json;
   } catch (err) {
     const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    const reason = timedOut ? `timeout after ${provider.timeoutMs} ms` : err instanceof SyntaxError ? `malformed JSON: ${err.message}` : String(err);
+    const reason = timedOut
+      ? `timeout after ${provider.timeoutMs} ms`
+      : err instanceof SyntaxError
+        ? `malformed JSON: ${err.message}`
+        : String(err);
     log.warn('llm_failed', { ...meta, ms: Date.now() - started, reason });
     decoderFellBack(reason, timedOut ? 'timeout' : err instanceof SyntaxError ? 'malformed' : 'network');
     return null;

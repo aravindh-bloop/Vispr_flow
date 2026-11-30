@@ -15,7 +15,13 @@ const TranscribeBody = z.object({
   profileId: OptId,
   sessionId: OptSessionId,
   /** "auto", or a comma list of languages; the first is decoded. */
-  lang: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^(auto|ta|hi|en|te|kn|ml)(,(ta|hi|en|te|kn|ml)){0,5}$/, 'expected auto or a list like ta,en').optional()),
+  lang: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .regex(/^(auto|ta|hi|en|te|kn|ml)(,(ta|hi|en|te|kn|ml)){0,5}$/, 'expected auto or a list like ta,en')
+      .optional(),
+  ),
   detect: z.enum(['1', 'true', '0', 'false', '']).optional(),
   /** How long the speaker spoke (client recorder), for per-stage latency. */
   recordMs: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).max(600_000).optional()),
@@ -42,7 +48,13 @@ transcribeRouter.post('/transcribe', limits.transcribe, audioUpload, async (req,
     const ctx = { ...buildSttContext(profileId, sessionId, auto ? undefined : lang), detect, forceLang: auto ? undefined : lang?.[0] };
     const r = await transcribe(new Uint8Array(req.file.buffer), ctx);
     if (b.recordMs !== undefined) metrics.stageSeconds.observe({ stage: 'record', engine: 'browser' }, b.recordMs / 1000);
-    log.info('utterance_stages', { recordMs: b.recordMs, sttMs: r.ms, sttEngine: r.engine, detected: r.detected?.lang, fellBack: r.fellBack });
+    log.info('utterance_stages', {
+      recordMs: b.recordMs,
+      sttMs: r.ms,
+      sttEngine: r.engine,
+      detected: r.detected?.lang,
+      fellBack: r.fellBack,
+    });
     // Tamil speech: English loanwords shown in English (display); `rawText` is what the decoder should use.
     const decodedTamil = (auto ? r.detected?.lang : lang?.[0]) === 'ta';
     const display = decodedTamil ? englishLoanwords(r.text) : r.text;

@@ -19,7 +19,14 @@ import { useApp } from '../state';
 export const CANCEL_WINDOW_S = 5;
 const LOCATION_TIMEOUT_MS = 5000;
 
-type AlertResponse = { ok: boolean; id: number; status: 'sent' | 'simulated' | 'cancelled'; whatsappUrl: string; caregiverName: string; message: string };
+type AlertResponse = {
+  ok: boolean;
+  id: number;
+  status: 'sent' | 'simulated' | 'cancelled';
+  whatsappUrl: string;
+  caregiverName: string;
+  message: string;
+};
 /** From the triage check: the paragraph the speaker confirmed (their language + English). */
 type Summary = { text: string; english: string; lang: Lang };
 type Phase =
@@ -41,7 +48,11 @@ export default function Emergency() {
   const summary = (navState as { summary?: Summary } | null)?.summary ?? null;
   const summaryIcon = (navState as { icon?: string } | null)?.icon;
   /** What the caregiver receives: the summary in the speaker's language, plus English if different. */
-  const alertSummary = summary ? (summary.english && summary.english !== summary.text ? `${summary.text}\n\n${summary.english}` : summary.text) : null;
+  const alertSummary = summary
+    ? summary.english && summary.english !== summary.text
+      ? `${summary.text}\n\n${summary.english}`
+      : summary.text
+    : null;
   const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ k: 'countdown', n: CANCEL_WINDOW_S });
   const location = useRef<Promise<Location | null> | null>(null);
@@ -54,11 +65,18 @@ export default function Emergency() {
     const c = res?.candidates[0];
     if (c) return { text: phraseText(c, replyLang), meaningEn: c.meaningEn, icon: c.icon };
     const help = phrases.find((p) => p.meaningEn === 'I need help');
-    return help ? { text: phraseText(help, replyLang), meaningEn: help.meaningEn, icon: help.icon } : { text: 'SOS', meaningEn: 'SOS', icon: '🆘' };
-  }, [res, phrases, replyLang]);
+    return help
+      ? { text: phraseText(help, replyLang), meaningEn: help.meaningEn, icon: help.icon }
+      : { text: 'SOS', meaningEn: 'SOS', icon: '🆘' };
+  }, [summary, summaryIcon, res, phrases, replyLang]);
 
   const alertBody = (loc: Location | null) => ({
-    profileId: profile?.id, phraseText: what.text, meaningEn: what.meaningEn, summary: alertSummary, location: loc, localTime: localTime(),
+    profileId: profile?.id,
+    phraseText: what.text,
+    meaningEn: what.meaningEn,
+    summary: alertSummary,
+    location: loc,
+    localTime: localTime(),
   });
 
   useEffect(() => {
@@ -92,7 +110,14 @@ export default function Emergency() {
         setPhase(r.data.status === 'sent' ? { k: 'sent' } : { k: 'simulated', whatsappUrl: r.data.whatsappUrl });
       } else {
         const phone = toE164(profile?.caregiverPhone, health?.defaultCountryCode ?? '91');
-        const text = alertMessage({ speakerName: profile?.name ?? 'The speaker', phraseText: what.text, meaningEn: what.meaningEn, summary: alertSummary, location: loc, time: body.localTime });
+        const text = alertMessage({
+          speakerName: profile?.name ?? 'The speaker',
+          phraseText: what.text,
+          meaningEn: what.meaningEn,
+          summary: alertSummary,
+          location: loc,
+          time: body.localTime,
+        });
         setSentMessage(text);
         setPhase({ k: 'queued', whatsappUrl: whatsappLink(phone, text) });
       }
@@ -118,7 +143,9 @@ export default function Emergency() {
   return (
     <div className="flex min-h-full flex-col overflow-x-hidden bg-sos text-white">
       <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 px-6 py-8 text-center [overflow-wrap:break-word]">
-        <div className="text-[72px]" aria-hidden>{what.icon ?? '🆘'}</div>
+        <div className="text-[72px]" aria-hidden>
+          {what.icon ?? '🆘'}
+        </div>
         <p className={`w-full font-extrabold leading-tight ${summary ? 'text-[28px]' : 'text-[40px]'}`}>{what.text}</p>
         {what.text !== what.meaningEn && <p className={summary ? 'text-[20px] opacity-90' : 'text-[28px] opacity-90'}>{what.meaningEn}</p>}
 
@@ -131,8 +158,12 @@ export default function Emergency() {
 
         {sentMessage && phase.k !== 'countdown' && phase.k !== 'cancelled' && (
           <div className="w-full max-w-xl text-left" aria-label="Message to the caregiver">
-            <p className="mb-1 text-[20px] font-bold opacity-90">📱 <Bilingual k="caregiverReceives" lang={uiLang} vars={{ name: caregiver }} /></p>
-            <p className="whitespace-pre-line rounded-2xl rounded-tl-none bg-white p-4 text-[18px] leading-snug text-on-bright shadow-lg [overflow-wrap:anywhere]">{sentMessage}</p>
+            <p className="mb-1 text-[20px] font-bold opacity-90">
+              📱 <Bilingual k="caregiverReceives" lang={uiLang} vars={{ name: caregiver }} />
+            </p>
+            <p className="whitespace-pre-line rounded-2xl rounded-tl-none bg-white p-4 text-[18px] leading-snug text-on-bright shadow-lg [overflow-wrap:anywhere]">
+              {sentMessage}
+            </p>
           </div>
         )}
 

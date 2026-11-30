@@ -14,15 +14,21 @@ const TIMEOUT_MS = 45_000;
 
 /** Whisper takes language names; profiles store ISO 639-1 codes. */
 const WHISPER_LANG: Record<string, string> = {
-  ta: 'tamil', hi: 'hindi', en: 'english', te: 'telugu', kn: 'kannada', ml: 'malayalam',
-  mr: 'marathi', bn: 'bengali', gu: 'gujarati', pa: 'punjabi', ur: 'urdu',
+  ta: 'tamil',
+  hi: 'hindi',
+  en: 'english',
+  te: 'telugu',
+  kn: 'kannada',
+  ml: 'malayalam',
+  mr: 'marathi',
+  bn: 'bengali',
+  gu: 'gujarati',
+  pa: 'punjabi',
+  ur: 'urdu',
 };
 
 /** Minimal shape of the transformers.js ASR pipeline we use (plus its model/processor/tokenizer for detection). */
-type AsrPipeline = ((
-  audio: Float32Array,
-  opts: Record<string, unknown>,
-) => Promise<{ text: string } | { text: string }[]>) & {
+type AsrPipeline = ((audio: Float32Array, opts: Record<string, unknown>) => Promise<{ text: string } | { text: string }[]>) & {
   processor: (audio: Float32Array) => Promise<{ input_features: unknown }>;
   tokenizer: { batch_decode: (ids: unknown, o: { skip_special_tokens: boolean }) => string[] };
   model: {
@@ -49,7 +55,10 @@ async function detectAndTranscribe(asr: AsrPipeline, audio: Float32Array, second
   const gc = model.generation_config;
   const { input_features } = await asr.processor(audio);
   const { encoder_outputs } = await model._prepare_encoder_decoder_kwargs_for_generation({
-    inputs_tensor: input_features, model_inputs: { input_features }, model_input_name: 'input_features', generation_config: gc,
+    inputs_tensor: input_features,
+    model_inputs: { input_features },
+    model_input_name: 'input_features',
+    generation_config: gc,
   });
   const sot = new Tensor('int64', BigInt64Array.from([BigInt(gc.decoder_start_token_id)]), [1, 1]);
   const { logits } = await model({ input_features, encoder_outputs, decoder_input_ids: sot });
@@ -62,10 +71,22 @@ async function detectAndTranscribe(asr: AsrPipeline, audio: Float32Array, second
   const detectMs = Date.now() - started;
   let text: string;
   if (seconds <= WINDOW_S) {
-    const ids = await model.generate({ inputs: input_features, encoder_outputs, language: WHISPER_LANG[lang], task: 'transcribe', max_new_tokens: maxTokens(seconds) });
+    const ids = await model.generate({
+      inputs: input_features,
+      encoder_outputs,
+      language: WHISPER_LANG[lang],
+      task: 'transcribe',
+      max_new_tokens: maxTokens(seconds),
+    });
     text = asr.tokenizer.batch_decode(ids, { skip_special_tokens: true })[0] ?? '';
   } else {
-    const out = await asr(audio, { language: WHISPER_LANG[lang], task: 'transcribe', chunk_length_s: 30, stride_length_s: 5, max_new_tokens: maxTokens(seconds) });
+    const out = await asr(audio, {
+      language: WHISPER_LANG[lang],
+      task: 'transcribe',
+      chunk_length_s: 30,
+      stride_length_s: 5,
+      max_new_tokens: maxTokens(seconds),
+    });
     text = Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text;
   }
   return { text, probs, detectMs };
@@ -138,12 +159,23 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new SttError(`local whisper timed out after ${ms} ms`, 'local-whisper', 'timeout')), ms);
     p.then(
-      (v) => { clearTimeout(timer); resolve(v); },
-      (e) => { clearTimeout(timer); reject(e); },
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
     );
   });
 }
 
+/**
+ * Transcribes 16 kHz audio with the baked-in Whisper model (one inference at a time, 45 s timeout). With
+ * ctx.detect, the language is detected from the same encoder pass and the transcript is decoded in
+ * ctx.forceLang (the app's selected language) or the detected one.
+ */
 export async function transcribeLocal(wav: ParsedWav, ctx: SttContext): Promise<SttResult> {
   const started = Date.now();
   const primary = ctx.languages[0] ?? 'en';
@@ -160,7 +192,13 @@ export async function transcribeLocal(wav: ParsedWav, ctx: SttContext): Promise<
       const text = collapseRepeats(clean(raw));
       const detected = detection(probs, text);
       metrics.stageSeconds.observe({ stage: 'lang_detect', engine: 'local-whisper' }, detectMs / 1000);
-      log.info('language_detected', { lang: detected.lang, prob: detected.prob, mixed: detected.mixed, decodedIn: forced ?? detected.lang, detectMs });
+      log.info('language_detected', {
+        lang: detected.lang,
+        prob: detected.prob,
+        mixed: detected.mixed,
+        decodedIn: forced ?? detected.lang,
+        detectMs,
+      });
       return { text, engine: 'local-whisper', ms: Date.now() - started, detected };
     } catch (err) {
       if (err instanceof SttError) throw err;

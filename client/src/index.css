@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /*
  * Colour roles (both themes):
@@ -20,16 +20,22 @@
   --color-listen: #8fd0ff; /* "waiting for your voice" (auto-listen), dark text on it */
   --color-sos: #b3001b; /* white text on this is > 6:1 */
   --color-series1: #338ced; /* dataviz categorical slot 1, dark step; validated vs #151b23 */
-  --font-sans: "Noto Sans Variable", "Noto Sans Tamil Variable", "Noto Sans Devanagari Variable", system-ui, sans-serif;
+  --font-sans: 'Noto Sans Variable', 'Noto Sans Tamil Variable', 'Noto Sans Devanagari Variable', system-ui, sans-serif;
   --animate-enter: enter 220ms ease-out both;
   @keyframes enter {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: none; }
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 }
 
 /* High-contrast light theme (Settings → Look). Status colours are darkened so they still read as text on white. */
-:root[data-theme="light"] {
+:root[data-theme='light'] {
   --color-ink: #ffffff;
   --color-panel: #eef2f6;
   --color-panel-2: #e2e8ef;
@@ -40,10 +46,18 @@
   --color-series1: #257de0; /* dataviz slot 1, light step */
   color-scheme: light;
 }
-:root { color-scheme: dark; }
+:root {
+  color-scheme: dark;
+}
 
-html, body, #root { height: 100%; }
-body { overflow-x: hidden; }
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  overflow-x: hidden;
+}
 body {
   margin: 0;
   background: var(--color-ink);
@@ -53,10 +67,20 @@ body {
   line-height: 1.35;
   -webkit-tap-highlight-color: transparent;
 }
-button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
   outline: 4px solid var(--color-accent);
   outline-offset: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

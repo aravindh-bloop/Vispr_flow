@@ -23,7 +23,11 @@ export type TtsEngine = 'browser' | 'piper' | 'sarvam';
 export function isPlaceholder(v: string | undefined | null): boolean {
   const t = (v ?? '').trim();
   if (!t) return true;
-  return /^your[-_ ]/i.test(t) || /^<.*>$/.test(t) || /^(changeme|change[-_]me|placeholder|todo|replace[-_]?me|x{3,}|\.{3,}|null|undefined)$/i.test(t);
+  return (
+    /^your[-_ ]/i.test(t) ||
+    /^<.*>$/.test(t) ||
+    /^(changeme|change[-_]me|placeholder|todo|replace[-_]?me|x{3,}|\.{3,}|null|undefined)$/i.test(t)
+  );
 }
 
 /** Problems found while reading the environment ("PORT: expected a number → using 3000"). Logged at startup. */
@@ -41,7 +45,9 @@ function read<T>(name: string, schema: z.ZodType<T>): T | undefined {
   if (v === undefined) return undefined;
   const r = schema.safeParse(v);
   if (r.success) return r.data;
-  configWarnings.push(`${name}=${JSON.stringify(v.length > 40 ? `${v.slice(0, 40)}…` : v)} is invalid (${r.error.issues[0]?.message ?? 'invalid'}) → using the default`);
+  configWarnings.push(
+    `${name}=${JSON.stringify(v.length > 40 ? `${v.slice(0, 40)}…` : v)} is invalid (${r.error.issues[0]?.message ?? 'invalid'}) → using the default`,
+  );
   return undefined;
 }
 
@@ -50,7 +56,10 @@ const Str = z.string().min(1);
 const Url = z.url({ protocol: /^https?$/, error: 'expected an http(s) URL' });
 const int = (min: number, max: number) => z.coerce.number({ error: 'expected a number' }).int().min(min).max(max);
 const dec = (min: number, max: number) => z.coerce.number({ error: 'expected a number' }).min(min).max(max);
-const Bool = z.string().regex(/^(1|0|true|false|on|off|yes|no)$/i, 'expected true/false').transform((v) => /^(1|true|on|yes)$/i.test(v));
+const Bool = z
+  .string()
+  .regex(/^(1|0|true|false|on|off|yes|no)$/i, 'expected true/false')
+  .transform((v) => /^(1|true|on|yes)$/i.test(v));
 const Provider = z
   .string()
   .transform((v) => v.toLowerCase())
@@ -136,7 +145,14 @@ export const config = {
   twilioApiUrl: read('TWILIO_API_URL', Url) ?? 'https://api.twilio.com/2010-04-01',
   twilioTimeoutMs: read('TWILIO_TIMEOUT_MS', int(1000, 60_000)) ?? 10_000,
   /** Used to turn local caregiver numbers (e.g. 98765 43210) into E.164 / WhatsApp format. */
-  defaultCountryCode: read('DEFAULT_COUNTRY_CODE', z.string().regex(/^\+?\d{1,4}$/, 'expected digits, e.g. 91').transform((v) => v.replace(/\D/g, ''))) ?? '91',
+  defaultCountryCode:
+    read(
+      'DEFAULT_COUNTRY_CODE',
+      z
+        .string()
+        .regex(/^\+?\d{1,4}$/, 'expected digits, e.g. 91')
+        .transform((v) => v.replace(/\D/g, '')),
+    ) ?? '91',
 
   /**
    * At startup, check each cloud key with one cheap authenticated request (3 s each, 5 s in total) and use the
@@ -186,8 +202,11 @@ export function llmModel(): string | null {
 /** Piper is usable when its Python runtime and at least one voice are present (installed in the Docker image). */
 export function piperAvailable(): boolean {
   try {
-    return fs.existsSync(config.piperPython) && fs.existsSync(config.piperWorker) &&
-      Object.values(config.piperVoices).some((v) => fs.existsSync(path.join(config.piperVoicesDir, `${v}.onnx`)));
+    return (
+      fs.existsSync(config.piperPython) &&
+      fs.existsSync(config.piperWorker) &&
+      Object.values(config.piperVoices).some((v) => fs.existsSync(path.join(config.piperVoicesDir, `${v}.onnx`)))
+    );
   } catch {
     return false;
   }
@@ -207,12 +226,23 @@ export const engines: { stt: SttEngine; decoder: DecoderEngine; tts: TtsEngine }
 export function configSummary(): Record<string, unknown> {
   const set = (v: unknown) => (v ? 'set' : 'unset');
   return {
-    port: config.port, dataDir: config.dataDir, modelsDir: config.modelsDir, whisperModel: config.whisperModel,
-    llmProvider: config.llmProvider, timezone: config.timezone, logLevel: config.logLevel,
-    rateLimitsPerMin: config.rateLimits, maxAudioMb: config.maxAudioBytes / 1048576,
+    port: config.port,
+    dataDir: config.dataDir,
+    modelsDir: config.modelsDir,
+    whisperModel: config.whisperModel,
+    llmProvider: config.llmProvider,
+    timezone: config.timezone,
+    logLevel: config.logLevel,
+    rateLimitsPerMin: config.rateLimits,
+    maxAudioMb: config.maxAudioBytes / 1048576,
     keys: {
-      WISPR_API_KEY: set(config.wisprApiKey), GEMINI_API_KEY: set(config.geminiApiKey), OPENAI_API_KEY: set(config.openaiApiKey),
-      SARVAM_API_KEY: set(config.sarvamApiKey), TWILIO: set(config.twilioAccountSid), ADMIN_TOKEN: set(config.adminToken), SENTRY_DSN: set(config.sentryDsn),
+      WISPR_API_KEY: set(config.wisprApiKey),
+      GEMINI_API_KEY: set(config.geminiApiKey),
+      OPENAI_API_KEY: set(config.openaiApiKey),
+      SARVAM_API_KEY: set(config.sarvamApiKey),
+      TWILIO: set(config.twilioAccountSid),
+      ADMIN_TOKEN: set(config.adminToken),
+      SENTRY_DSN: set(config.sentryDsn),
     },
   };
 }

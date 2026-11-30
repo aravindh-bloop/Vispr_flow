@@ -42,7 +42,10 @@ export default function Settings() {
   const [restored, setRestored] = useState<string | null>(null);
 
   useEffect(() => {
-    api.profiles().then((r) => setProfiles(r.profiles)).catch(() => undefined);
+    api
+      .profiles()
+      .then((r) => setProfiles(r.profiles))
+      .catch(() => undefined);
     void loadVoices().then(() => setVoices(voicesAvailable()));
   }, []);
 
@@ -117,7 +120,9 @@ export default function Settings() {
               <span className="block text-[20px] font-normal opacity-80">
                 {p.languages.map((l) => LANG_NAMES[l as Lang] ?? l).join(', ')}
                 {p.caregiverName ? ` · ${p.caregiverName}` : ''}
-                {p.createdAt ? ` · set up ${new Date(`${p.createdAt.replace(' ', 'T')}Z`).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}
+                {p.createdAt
+                  ? ` · set up ${new Date(`${p.createdAt.replace(' ', 'T')}Z`).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`
+                  : ''}
               </span>
             </BigButton>
           ))}
@@ -205,7 +210,9 @@ export default function Settings() {
 
         <section className={card} aria-label="Voice">
           <h2 className="text-[28px] font-bold">Voice on this device</h2>
-          {health?.engines.tts === 'sarvam' && <p className="text-[22px]">Using the cloud voice (Sarvam); the built-in voices are the fallback.</p>}
+          {health?.engines.tts === 'sarvam' && (
+            <p className="text-[22px]">Using the cloud voice (Sarvam); the built-in voices are the fallback.</p>
+          )}
           {health?.engines.tts === 'piper' && (
             <p className="text-[22px]">Built-in voices (Piper, offline): Tamil, Hindi and English. No internet or key needed.</p>
           )}
@@ -228,7 +235,8 @@ export default function Settings() {
           ))}
           {health?.engines.tts === 'browser' && voices && !voices.ta && (
             <p className="text-[20px] opacity-80">
-              To hear Tamil, install a Tamil text-to-speech voice in the phone’s settings (e.g. Google Text-to-speech → Tamil), or add a Sarvam key.
+              To hear Tamil, install a Tamil text-to-speech voice in the phone’s settings (e.g. Google Text-to-speech → Tamil), or add a
+              Sarvam key.
             </p>
           )}
         </section>
@@ -236,7 +244,8 @@ export default function Settings() {
         <section className={card} aria-label="Backup">
           <h2 className="text-[28px] font-bold">Backup</h2>
           <p className="text-[20px] opacity-80">
-            Save {profile.name}’s phrases and everything learned about their speech to a file, to move to a new phone or keep safe. Restoring adds a new speaker; nothing is overwritten.
+            Save {profile.name}’s phrases and everything learned about their speech to a file, to move to a new phone or keep safe.
+            Restoring adds a new speaker; nothing is overwritten.
           </p>
           <a
             href={api.backupUrl(profile.id)}
@@ -264,10 +273,12 @@ export default function Settings() {
         <section className={card} aria-label="About">
           <h2 className="text-[28px] font-bold">About</h2>
           <p className="text-[22px]">
-            Speech: {health?.models?.stt ?? '…'} · Meaning: {health?.models?.decoder ?? '…'} · Voice: {health?.models?.tts ?? '…'} · Alerts: {health?.alerts === 'sms' ? 'SMS' : 'WhatsApp link'}
+            Speech: {health?.models?.stt ?? '…'} · Meaning: {health?.models?.decoder ?? '…'} · Voice: {health?.models?.tts ?? '…'} · Alerts:{' '}
+            {health?.alerts === 'sms' ? 'SMS' : 'WhatsApp link'}
           </p>
           <p className="text-[20px] opacity-80">
-            Privacy: with no cloud keys, speech is transcribed on this Vispr Flow server and nothing leaves it. Version {health?.version ?? '…'}.
+            Privacy: with no cloud keys, speech is transcribed on this Vispr Flow server and nothing leaves it. Version{' '}
+            {health?.version ?? '…'}.
           </p>
           <BigButton variant="secondary" className="text-[24px]" onClick={() => go('dev-stt')}>
             🔬 Speech test page

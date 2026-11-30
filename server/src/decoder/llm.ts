@@ -79,6 +79,7 @@ export type LlmDecodeInput = {
   phonetic: { phraseId: number; meaningEn: string; confidence: number }[];
 };
 
+/** The JSON user message for the LLM decoder: heard text, profile, time, phrase bank, recent pairs and turns. */
 export function buildUserMessage(i: LlmDecodeInput): string {
   return JSON.stringify({
     heard: i.heardText,
@@ -92,7 +93,9 @@ export function buildUserMessage(i: LlmDecodeInput): string {
       local_time: i.localTime,
     },
     phrase_bank: i.phrases.map((p) => ({ id: p.id, meaning_en: p.meaningEn, native: p.textNative })),
-    past_pairs: i.pairs.slice(0, LLM_DECODER.RECENT_PAIRS).map((p) => ({ heard: p.heardText, meant_phrase_id: p.phraseId, meant: p.meaningEn })),
+    past_pairs: i.pairs
+      .slice(0, LLM_DECODER.RECENT_PAIRS)
+      .map((p) => ({ heard: p.heardText, meant_phrase_id: p.phraseId, meant: p.meaningEn })),
     conversation: i.turns.slice(-LLM_DECODER.RECENT_TURNS),
     phonetic_candidates: i.phonetic.map((c) => ({ phrase_id: c.phraseId, meaning_en: c.meaningEn, score: c.confidence })),
   });

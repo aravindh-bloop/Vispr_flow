@@ -142,7 +142,10 @@ function run(policy: Policy, utts: Utterance[], seed: number): Step[] {
   return utts.map((u) => {
     const truth = ids[u.intent];
     if (policy.kind === 'bandit') {
-      const r = understandText({ repo, arms, rng }, { profileId, heardText: u.heard, localMinutes: u.minutes, exploration: policy.exploration });
+      const r = understandText(
+        { repo, arms, rng },
+        { profileId, heardText: u.heard, localMinutes: u.minutes, exploration: policy.exploration },
+      );
       const rank = r.candidates.findIndex((c) => c.phraseId === truth) + 1;
       const outcome = rank === 1 ? 'confirmed' : 'picked'; // rank 2–3 → card, 0 → tile (off-screen)
       applyFeedback({ repo, arms }, { utteranceId: r.utteranceId, phraseId: truth, outcome });
@@ -151,16 +154,25 @@ function run(policy: Policy, utts: Utterance[], seed: number): Step[] {
     }
 
     const decodePolicy: DecodePolicy = policy.kind;
-    const r = decode({ heardText: u.heard, phrases: repo.listPhrases(profileId), ctx: { localMinutes: u.minutes, routine: ROUTINE }, profileId, policy: decodePolicy, rng });
+    const r = decode({
+      heardText: u.heard,
+      phrases: repo.listPhrases(profileId),
+      ctx: { localMinutes: u.minutes, routine: ROUTINE },
+      profileId,
+      policy: decodePolicy,
+      rng,
+    });
     const rank = r.candidates.findIndex((c) => c.phraseId === truth) + 1;
     if (policy.kind === 'fixed') {
       const phrases = repo.listPhrases(profileId);
-      const chosen = phrases.find((p) => p.id === truth)!;
+      const chosen = phrases.find((p) => p.id === truth);
+      if (!chosen) throw new Error(`unknown phrase ${truth}`);
       learnVariant(repo, chosen, u.heard);
       repo.setPhraseWeight(truth, Math.min(1.5, chosen.weight + 0.05));
       const top = r.candidates[0];
       if (top && top.phraseId !== truth) {
-        const wrong = phrases.find((p) => p.id === top.phraseId)!;
+        const wrong = phrases.find((p) => p.id === top.phraseId);
+        if (!wrong) throw new Error(`unknown phrase ${top.phraseId}`);
         repo.setPhraseWeight(wrong.id, Math.max(0.6, wrong.weight - 0.03));
       }
     }
@@ -180,7 +192,13 @@ if (args.includes('--ablation')) POLICIES.push(['e_greedy_all_cards', { kind: 'b
 const windows = Math.ceil(N / WINDOW);
 type Acc = { first: number[]; top3: number[]; spoke: number[]; spokeRight: number[] };
 const results: Record<string, Acc> = {};
-for (const [name] of POLICIES) results[name] = { first: Array(windows).fill(0), top3: Array(windows).fill(0), spoke: Array(windows).fill(0), spokeRight: Array(windows).fill(0) };
+for (const [name] of POLICIES)
+  results[name] = {
+    first: Array(windows).fill(0),
+    top3: Array(windows).fill(0),
+    spoke: Array(windows).fill(0),
+    spokeRight: Array(windows).fill(0),
+  };
 
 const started = Date.now();
 for (let seed = 1; seed <= SEEDS; seed++) {
@@ -200,7 +218,9 @@ for (let seed = 1; seed <= SEEDS; seed++) {
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`.padStart(7);
 const perWindow = (w: number) => SEEDS * Math.min(WINDOW, N - w * WINDOW);
-console.log(`\nVispr Flow bandit simulation [${SEVERITY}] — ${SEEDS} simulated speakers × ${N} utterances (${((Date.now() - started) / 1000).toFixed(1)} s)\n`);
+console.log(
+  `\nVispr Flow bandit simulation [${SEVERITY}] — ${SEEDS} simulated speakers × ${N} utterances (${((Date.now() - started) / 1000).toFixed(1)} s)\n`,
+);
 console.log('First-guess accuracy per 50-utterance window');
 console.log('window      ' + POLICIES.map(([n]) => n.padStart(22)).join(''));
 const csv = ['window,policy,first_guess_acc,top3_acc,auto_speak_rate,auto_speak_precision'];
@@ -209,7 +229,16 @@ for (let w = 0; w < windows; w++) {
   console.log(label + POLICIES.map(([n]) => pct(results[n].first[w] / perWindow(w)).padStart(22)).join(''));
   for (const [n] of POLICIES) {
     const a = results[n];
-    csv.push([`${w * WINDOW + 1}-${Math.min(N, (w + 1) * WINDOW)}`, n, a.first[w] / perWindow(w), a.top3[w] / perWindow(w), a.spoke[w] / perWindow(w), a.spoke[w] ? a.spokeRight[w] / a.spoke[w] : ''].join(','));
+    csv.push(
+      [
+        `${w * WINDOW + 1}-${Math.min(N, (w + 1) * WINDOW)}`,
+        n,
+        a.first[w] / perWindow(w),
+        a.top3[w] / perWindow(w),
+        a.spoke[w] / perWindow(w),
+        a.spoke[w] ? a.spokeRight[w] / a.spoke[w] : '',
+      ].join(','),
+    );
   }
 }
 const last = windows - 1;
@@ -217,7 +246,9 @@ console.log('\nLast window detail');
 console.log('policy                 top-3 acc   auto-spoken   auto-speak precision');
 for (const [n] of POLICIES) {
   const a = results[n];
-  console.log(`${n.padEnd(22)} ${pct(a.top3[last] / perWindow(last))}     ${pct(a.spoke[last] / perWindow(last))}       ${a.spoke[last] ? pct(a.spokeRight[last] / a.spoke[last]) : '    n/a'}`);
+  console.log(
+    `${n.padEnd(22)} ${pct(a.top3[last] / perWindow(last))}     ${pct(a.spoke[last] / perWindow(last))}       ${a.spoke[last] ? pct(a.spokeRight[last] / a.spoke[last]) : '    n/a'}`,
+  );
 }
 fs.mkdirSync(path.dirname(CSV), { recursive: true });
 fs.writeFileSync(CSV, csv.join('\n') + '\n');

@@ -33,7 +33,13 @@ describe('links and message', () => {
   });
   it('alert message names the speaker, what they said, time and location', async () => {
     const { alertMessage } = await load();
-    const m = alertMessage({ speakerName: 'Murugan', phraseText: 'மூச்சு விட முடியல', meaningEn: "I can't breathe", location: { lat: 9.9, lng: 78.1 }, time: '13:05' });
+    const m = alertMessage({
+      speakerName: 'Murugan',
+      phraseText: 'மூச்சு விட முடியல',
+      meaningEn: "I can't breathe",
+      location: { lat: 9.9, lng: 78.1 },
+      time: '13:05',
+    });
     expect(m).toContain('Murugan');
     expect(m).toContain('மூச்சு விட முடியல');
     expect(m).toContain("I can't breathe");
@@ -52,15 +58,32 @@ describe('Twilio contract', () => {
     const h = init.headers as Record<string, string>;
     expect(h['Content-Type']).toBe('application/x-www-form-urlencoded');
     expect(h.Authorization).toBe(`Basic ${Buffer.from('AC123:tok').toString('base64')}`);
-    expect(Object.fromEntries(new URLSearchParams(init.body as string))).toEqual({ To: '+919876543210', Body: 'Help', From: '+15550001111' });
+    expect(Object.fromEntries(new URLSearchParams(init.body as string))).toEqual({
+      To: '+919876543210',
+      Body: 'Help',
+      From: '+15550001111',
+    });
   });
   it('sendSms returns the sid on success and an error (never throws) on failure', async () => {
     const { sendSms } = await load();
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ sid: 'SM1', status: 'queued' }), { status: 201 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ sid: 'SM1', status: 'queued' }), { status: 201 })),
+    );
     expect(await sendSms('+919876543210', 'Help')).toEqual({ ok: true, sid: 'SM1' });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 21211, message: "The 'To' number is not a valid phone number." }), { status: 400 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () => new Response(JSON.stringify({ code: 21211, message: "The 'To' number is not a valid phone number." }), { status: 400 }),
+      ),
+    );
     expect(await sendSms('+91', 'Help')).toEqual({ ok: false, error: "The 'To' number is not a valid phone number." });
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('offline');
+      }),
+    );
     expect((await sendSms('+919876543210', 'Help')).ok).toBe(false);
   });
 });

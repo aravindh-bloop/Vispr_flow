@@ -63,7 +63,10 @@ export type BanditEvent = {
   reward: number | null;
 };
 
-export type NewPhrase = Omit<PhraseRecord, 'id' | 'variants' | 'useCount' | 'weight' | 'translations'> & { useCount?: number; translations?: { ta?: string; hi?: string } };
+export type NewPhrase = Omit<PhraseRecord, 'id' | 'variants' | 'useCount' | 'weight' | 'translations'> & {
+  useCount?: number;
+  translations?: { ta?: string; hi?: string };
+};
 
 /** Everything learning/understand needs from storage. SQLite in the server; in-memory for tests and simulation. */
 export interface Repo {

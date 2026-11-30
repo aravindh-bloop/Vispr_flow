@@ -24,6 +24,7 @@ export function rewardFor(outcome: Outcome, rankShown: number | null): number | 
   }
 }
 
+/** Moves an arm's evidence back toward the prior (old evidence counts less as speech changes). */
 export function decay(arm: Arm): Arm {
   return {
     ...arm,

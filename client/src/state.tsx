@@ -1,18 +1,40 @@
 /** App-wide state: server health (engines), current speaker profile, reply language and navigation. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, type Health, type Lang, type Phrase, type Profile } from './api';
-import { useServerTts } from './audio/tts';
+import { setServerTts } from './audio/tts';
 import { decideMode, LANG_POLICY, speechLang, type Detected, type UiMode } from './language';
 import { setTanglish } from './i18n';
 import { kv } from './idb';
 import { asLang } from './i18n';
 import { flushQueue, useOnline } from './offline';
 
-export type Screen = 'speak' | 'setup' | 'settings' | 'phrases' | 'tiles' | 'pain' | 'train' | 'triage' | 'conversation' | 'progress' | 'emergency' | 'dev-stt';
+export type Screen =
+  | 'speak'
+  | 'setup'
+  | 'settings'
+  | 'phrases'
+  | 'tiles'
+  | 'pain'
+  | 'train'
+  | 'triage'
+  | 'conversation'
+  | 'progress'
+  | 'emergency'
+  | 'dev-stt';
 
 const PATHS: Record<Screen, string> = {
-  speak: '/', setup: '/setup', settings: '/settings', phrases: '/phrases', tiles: '/tiles', pain: '/pain', train: '/train', triage: '/triage', conversation: '/conversation',
-  progress: '/progress', emergency: '/emergency', 'dev-stt': '/dev/stt',
+  speak: '/',
+  setup: '/setup',
+  settings: '/settings',
+  phrases: '/phrases',
+  tiles: '/tiles',
+  pain: '/pain',
+  train: '/train',
+  triage: '/triage',
+  conversation: '/conversation',
+  progress: '/progress',
+  emergency: '/emergency',
+  'dev-stt': '/dev/stt',
 };
 
 /** Device-level preferences (not part of the speaker profile). */
@@ -39,7 +61,14 @@ export function applyLook(s: Pick<Settings, 'theme' | 'textScale'>): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'light' ? '#ffffff' : '#0b0f14');
 }
 const SETTINGS_KEY = 'vf.settings';
-const DEFAULT_SETTINGS: Settings = { autoListen: false, showReasoning: false, theme: 'dark', textScale: 1, reminders: true, autoLanguage: false };
+const DEFAULT_SETTINGS: Settings = {
+  autoListen: false,
+  showReasoning: false,
+  theme: 'dark',
+  textScale: 1,
+  reminders: true,
+  autoLanguage: false,
+};
 export function loadSettings(): Settings {
   try {
     return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
@@ -102,7 +131,9 @@ export function useApp(): AppState {
 }
 
 function newSessionId(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -118,13 +149,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   setTanglish(uiMode === 'tg'); // label display follows the mode on this render
   const [langPausedUntil, setLangPausedUntil] = useState(() => Number(localStorage.getItem(PAUSE_KEY)) || 0);
   // Recent detections survive a reload (session only), so a streak isn't lost if the tab is reloaded.
-  const detections = useRef<Detected[]>((() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(DETECT_KEY) ?? '[]') as Detected[];
-    } catch {
-      return [];
-    }
-  })());
+  const detections = useRef<Detected[]>(
+    (() => {
+      try {
+        return JSON.parse(sessionStorage.getItem(DETECT_KEY) ?? '[]') as Detected[];
+      } catch {
+        return [];
+      }
+    })(),
+  );
   const applyMode = useCallback((m: UiMode) => {
     setUiModeState(m);
     localStorage.setItem(MODE_KEY, m);
@@ -155,7 +188,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .then((h) => {
           setHealth(h);
           setHealthFailed(false);
-          useServerTts(h.engines.tts !== 'browser');
+          setServerTts(h.engines.tts !== 'browser');
         })
         .catch(() => setHealthFailed(true));
     void load();
@@ -218,18 +251,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (window.location.pathname !== PATHS[s]) window.history.pushState(null, '', PATHS[s]);
   }, []);
 
-  const setProfile = useCallback((p: Profile) => {
-    const switched = localStorage.getItem(PROFILE_KEY) !== String(p.id);
-    localStorage.setItem(PROFILE_KEY, String(p.id));
-    void kv.set(profileKey(p.id), p);
-    setProfileState(p);
-    // A different speaker: the app starts in *their* language (it is what Whisper listens for and what is spoken).
-    if (switched || !localStorage.getItem(REPLY_KEY)) {
-      const lang = asLang(p.languages[0]);
-      setReplyLangState(lang);
-      localStorage.setItem(REPLY_KEY, lang);
-    }
-  }, []);
+  const setProfile = useCallback(
+    (p: Profile) => {
+      const switched = localStorage.getItem(PROFILE_KEY) !== String(p.id);
+      localStorage.setItem(PROFILE_KEY, String(p.id));
+      void kv.set(profileKey(p.id), p);
+      setProfileState(p);
+      // A different speaker: the app starts in *their* language (it is what Whisper listens for and what is spoken).
+      if (switched || !localStorage.getItem(REPLY_KEY)) {
+        const lang = asLang(p.languages[0]);
+        setReplyLangState(lang);
+        localStorage.setItem(REPLY_KEY, lang);
+      }
+    },
+    [setReplyLangState],
+  );
 
   const clearProfile = useCallback(() => {
     localStorage.removeItem(PROFILE_KEY);
@@ -238,12 +274,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /** Manual choice from the language menu: pause auto-switching for 10 minutes. */
-  const setUiMode = useCallback((m: UiMode) => {
-    applyMode(m);
-    const until = Date.now() + LANG_POLICY.PAUSE_MS;
-    setLangPausedUntil(until);
-    localStorage.setItem(PAUSE_KEY, String(until));
-  }, [applyMode]);
+  const setUiMode = useCallback(
+    (m: UiMode) => {
+      applyMode(m);
+      const until = Date.now() + LANG_POLICY.PAUSE_MS;
+      setLangPausedUntil(until);
+      localStorage.setItem(PAUSE_KEY, String(until));
+    },
+    [applyMode],
+  );
   const setReplyLang = useCallback((l: Lang) => setUiMode(l), [setUiMode]);
   const noteDetection = useCallback(
     (d: Detected) => {
@@ -257,11 +296,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      health, healthFailed, profile, profileLoading, uiLang: replyLang, replyLang, setReplyLang, setProfile,
-      uiMode, setUiMode, noteDetection, langPausedUntil,
-      phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile,
+      health,
+      healthFailed,
+      profile,
+      profileLoading,
+      uiLang: replyLang,
+      replyLang,
+      setReplyLang,
+      setProfile,
+      uiMode,
+      setUiMode,
+      noteDetection,
+      langPausedUntil,
+      phrases,
+      refreshPhrases,
+      screen,
+      go,
+      navState,
+      sessionId,
+      online,
+      settings,
+      updateSettings,
+      clearProfile,
     }),
-    [health, healthFailed, profile, profileLoading, replyLang, setReplyLang, setProfile, uiMode, setUiMode, noteDetection, langPausedUntil, phrases, refreshPhrases, screen, go, navState, sessionId, online, settings, updateSettings, clearProfile],
+    [
+      health,
+      healthFailed,
+      profile,
+      profileLoading,
+      replyLang,
+      setReplyLang,
+      setProfile,
+      uiMode,
+      setUiMode,
+      noteDetection,
+      langPausedUntil,
+      phrases,
+      refreshPhrases,
+      screen,
+      go,
+      navState,
+      sessionId,
+      online,
+      settings,
+      updateSettings,
+      clearProfile,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

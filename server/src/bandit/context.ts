@@ -10,6 +10,7 @@ export type SimBucket = 'high' | 'mid' | 'low';
 export const GLOBAL_KEY = '*';
 const ROUTINE_WINDOW_MIN = 45;
 
+/** The time bucket for the speaker's local time and routine (medicine / meal windows first). */
 export function timeBucket(ctx: DecodeContext): TimeBucket {
   if (nearestRoutine(ctx.localMinutes, ctx.routine, 'medicine') <= ROUTINE_WINDOW_MIN) return 'med';
   if (nearestRoutine(ctx.localMinutes, ctx.routine, 'meal') <= ROUTINE_WINDOW_MIN) return 'meal';
@@ -20,16 +21,19 @@ export function timeBucket(ctx: DecodeContext): TimeBucket {
   return 'night';
 }
 
+/** Phonetic similarity → high (≥ 0.75) / mid (≥ 0.5) / low. */
 export function simBucket(similarity: number): SimBucket {
   if (similarity >= 0.75) return 'high';
   if (similarity >= 0.5) return 'mid';
   return 'low';
 }
 
+/** "time|q" part of the context key (whether the listener just asked a question). */
 export function contextPrefix(ctx: DecodeContext): string {
   return `${timeBucket(ctx)}|${isQuestion(ctx.lastListenerText) ? 'q' : 'noq'}`;
 }
 
+/** Full bandit context key, e.g. "meal|noq|high". */
 export function contextKey(ctx: DecodeContext, similarity: number): string {
   return `${contextPrefix(ctx)}|${simBucket(similarity)}`;
 }

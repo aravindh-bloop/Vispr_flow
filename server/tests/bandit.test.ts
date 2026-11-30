@@ -48,10 +48,15 @@ describe('Thompson ranking', () => {
     const rng = mulberry32(3);
     let first = 0;
     for (let t = 0; t < 500; t++) {
-      const ranked = thompsonRank(arms, 1, [
-        { phraseId: 102, similarity: 0.6, prior: 1.2, contextKey: 'meal|noq|mid' }, // food, equally plausible, never confirmed
-        { phraseId: 101, similarity: 0.6, prior: 1.2, contextKey: 'meal|noq|mid' }, // water
-      ], rng);
+      const ranked = thompsonRank(
+        arms,
+        1,
+        [
+          { phraseId: 102, similarity: 0.6, prior: 1.2, contextKey: 'meal|noq|mid' }, // food, equally plausible, never confirmed
+          { phraseId: 101, similarity: 0.6, prior: 1.2, contextKey: 'meal|noq|mid' }, // water
+        ],
+        rng,
+      );
       if (ranked[0].phraseId === 101) first++;
     }
     // Learned via the global arm (the mid bucket itself has no pulls yet); still explores sometimes.
@@ -64,7 +69,14 @@ describe('Thompson ranking', () => {
     const phrases = s.repo.listPhrases(s.profileId);
     let first = 0;
     for (let t = 0; t < 200; t++) {
-      const r = decode({ heardText: 'aani vae', phrases, ctx: { localMinutes: LUNCH, routine: [{ type: 'meal', time: '13:00' }] }, profileId: s.profileId, arms: s.arms, rng: s.rng });
+      const r = decode({
+        heardText: 'aani vae',
+        phrases,
+        ctx: { localMinutes: LUNCH, routine: [{ type: 'meal', time: '13:00' }] },
+        profileId: s.profileId,
+        arms: s.arms,
+        rng: s.rng,
+      });
       if (r.candidates[0].phraseId === s.ids.water) first++;
     }
     expect(first / 200).toBeGreaterThan(0.75);
@@ -76,10 +88,15 @@ describe('Thompson ranking', () => {
     const rng = mulberry32(99);
     let newFirst = 0;
     for (let t = 0; t < 1000; t++) {
-      const ranked = thompsonRank(arms, 1, [
-        { phraseId: 1, similarity: 0.6, prior: 1, contextKey: 'day|noq|mid' },
-        { phraseId: 2, similarity: 0.6, prior: 1, contextKey: 'day|noq|mid' },
-      ], rng);
+      const ranked = thompsonRank(
+        arms,
+        1,
+        [
+          { phraseId: 1, similarity: 0.6, prior: 1, contextKey: 'day|noq|mid' },
+          { phraseId: 2, similarity: 0.6, prior: 1, contextKey: 'day|noq|mid' },
+        ],
+        rng,
+      );
       if (ranked[0].phraseId === 2) newFirst++;
     }
     expect(newFirst / 1000).toBeGreaterThanOrEqual(0.3);
@@ -106,18 +123,44 @@ describe('Thompson ranking', () => {
     const s = freshSpeaker();
     const phrases = s.repo.listPhrases(s.profileId);
     const runs = Array.from({ length: 300 }, (_, seed) =>
-      decode({ heardText: 'saapaa', phrases, ctx: { localMinutes: AFTERNOON, routine: [] }, profileId: s.profileId, arms: s.arms, rng: mulberry32(seed) }),
+      decode({
+        heardText: 'saapaa',
+        phrases,
+        ctx: { localMinutes: AFTERNOON, routine: [] },
+        profileId: s.profileId,
+        arms: s.arms,
+        rng: mulberry32(seed),
+      }),
     );
     expect(new Set(runs.map((r) => r.candidates[0].phraseId)).size).toBe(1);
-    expect(new Set(runs.map((r) => r.candidates.slice(1).map((c) => c.phraseId).join())).size).toBeGreaterThan(1);
+    expect(
+      new Set(
+        runs.map((r) =>
+          r.candidates
+            .slice(1)
+            .map((c) => c.phraseId)
+            .join(),
+        ),
+      ).size,
+    ).toBeGreaterThan(1);
   });
 
   it('full-Thompson mode (simulation only) does explore card 1', () => {
     const s = freshSpeaker();
     const phrases = s.repo.listPhrases(s.profileId);
     const firsts = new Set(
-      Array.from({ length: 300 }, (_, seed) =>
-        decode({ heardText: 'saapaa', phrases, ctx: { localMinutes: AFTERNOON, routine: [] }, profileId: s.profileId, arms: s.arms, rng: mulberry32(seed), exploration: 'full' }).candidates[0].phraseId,
+      Array.from(
+        { length: 300 },
+        (_, seed) =>
+          decode({
+            heardText: 'saapaa',
+            phrases,
+            ctx: { localMinutes: AFTERNOON, routine: [] },
+            profileId: s.profileId,
+            arms: s.arms,
+            rng: mulberry32(seed),
+            exploration: 'full',
+          }).candidates[0].phraseId,
       ),
     );
     expect(firsts.size).toBeGreaterThan(1);
@@ -128,7 +171,14 @@ describe('Thompson ranking', () => {
     for (let i = 0; i < 6; i++) applyReward(s.arms, s.profileId, s.ids.water, 'day|noq|high', 1);
     const phrases = s.repo.listPhrases(s.profileId);
     for (let seed = 0; seed < 100; seed++) {
-      const r = decode({ heardText: 'thanni venum', phrases, ctx: { localMinutes: AFTERNOON, routine: [] }, profileId: s.profileId, arms: s.arms, rng: mulberry32(seed) });
+      const r = decode({
+        heardText: 'thanni venum',
+        phrases,
+        ctx: { localMinutes: AFTERNOON, routine: [] },
+        profileId: s.profileId,
+        arms: s.arms,
+        rng: mulberry32(seed),
+      });
       expect(r.route).toBe('speak');
       expect(r.candidates[0].phraseId).toBe(s.ids.water);
     }
@@ -140,7 +190,14 @@ describe('Thompson ranking', () => {
     for (let i = 0; i < 20; i++) applyReward(s.arms, s.profileId, s.ids.help, '*', 0);
     const phrases = s.repo.listPhrases(s.profileId);
     for (let seed = 0; seed < 100; seed++) {
-      const r = decode({ heardText: 'udhavi venu', phrases, ctx: { localMinutes: AFTERNOON, routine: [] }, profileId: s.profileId, arms: s.arms, rng: mulberry32(seed) });
+      const r = decode({
+        heardText: 'udhavi venu',
+        phrases,
+        ctx: { localMinutes: AFTERNOON, routine: [] },
+        profileId: s.profileId,
+        arms: s.arms,
+        rng: mulberry32(seed),
+      });
       expect(r.emergency).toBe(true);
       expect(r.candidates[0].phraseId).toBe(s.ids.help);
     }
@@ -152,7 +209,14 @@ describe('Thompson ranking', () => {
     s.arms.put({ profileId: s.profileId, phraseId: s.ids.medicine, contextKey: '*', alpha: 5, beta: 1, pulls: 4 });
     const phrases = s.repo.listPhrases(s.profileId);
     for (let seed = 0; seed < 300; seed++) {
-      const r = decode({ heardText: 'மூச்சு விட முடியல', phrases, ctx: { localMinutes: AFTERNOON, routine: [] }, profileId: s.profileId, arms: s.arms, rng: mulberry32(seed) });
+      const r = decode({
+        heardText: 'மூச்சு விட முடியல',
+        phrases,
+        ctx: { localMinutes: AFTERNOON, routine: [] },
+        profileId: s.profileId,
+        arms: s.arms,
+        rng: mulberry32(seed),
+      });
       expect(r.candidates[0].phraseId).toBe(s.ids.breathe);
       expect(r.emergency).toBe(true);
     }
@@ -161,7 +225,14 @@ describe('Thompson ranking', () => {
   it('an emergency phrase at ≥ 0.35 confidence goes to card 1 without any keyword', () => {
     const s = freshSpeaker();
     const phrases = s.repo.listPhrases(s.profileId);
-    const r = decode({ heardText: 'keele vilunten', phrases, ctx: { localMinutes: AFTERNOON, routine: [] }, profileId: s.profileId, arms: s.arms, rng: s.rng });
+    const r = decode({
+      heardText: 'keele vilunten',
+      phrases,
+      ctx: { localMinutes: AFTERNOON, routine: [] },
+      profileId: s.profileId,
+      arms: s.arms,
+      rng: s.rng,
+    });
     const fell = r.candidates.find((c) => c.phraseId === s.ids.fell);
     expect(fell && fell.confidence).toBeGreaterThanOrEqual(0.35);
     expect(r.candidates[0].phraseId).toBe(s.ids.fell);

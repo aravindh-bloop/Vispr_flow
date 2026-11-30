@@ -36,7 +36,13 @@ describe('everyday intents from broken speech', () => {
   });
   it('end to end: reuses the starter phrase, in the listener’s language', () => {
     const s = freshSpeaker();
-    const r = understandText(s, { profileId: s.profileId, heardText: 'thanni venum please', localMinutes: AFTERNOON, spokenLang: 'ta', replyLang: 'ta' });
+    const r = understandText(s, {
+      profileId: s.profileId,
+      heardText: 'thanni venum please',
+      localMinutes: AFTERNOON,
+      spokenLang: 'ta',
+      replyLang: 'ta',
+    });
     expect(r.route).toBe('say');
     expect(r.candidates[0]).toMatchObject({ meaningEn: 'I want water', text: 'தண்ணி வேணும்.', repairBy: 'phrase' });
   });
@@ -55,7 +61,13 @@ describe('mixed transcripts: English words in English', () => {
 describe('a misheard single word is not spoken', () => {
   it('shows "didn’t catch that" instead of a nonsense sentence', () => {
     const s = freshSpeaker();
-    const r = understandText(s, { profileId: s.profileId, heardText: 'பாலைக்காட்டு', localMinutes: AFTERNOON, spokenLang: 'ta', replyLang: 'ta' });
+    const r = understandText(s, {
+      profileId: s.profileId,
+      heardText: 'பாலைக்காட்டு',
+      localMinutes: AFTERNOON,
+      spokenLang: 'ta',
+      replyLang: 'ta',
+    });
     expect(r.route).not.toBe('say');
     expect(r.candidates.some((c) => c.asHeard || c.repairBy === 'rule')).toBe(false);
   });

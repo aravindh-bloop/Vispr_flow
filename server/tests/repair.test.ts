@@ -84,7 +84,9 @@ describe('LLM safety: a repair may add grammar and politeness, nothing else', ()
     expect(validateRepair('coffee me', 'Please give me coffee now.', 'en')).toMatchObject({ ok: false });
     expect(validateRepair('tired', 'I am tired and I have a headache.', 'en')).toMatchObject({ ok: false });
     expect(validateRepair('coffee me', 'Please give me hot coffee with sugar.', 'en')).toMatchObject({ ok: false });
-    expect(validateRepair('coffee me', 'I would like you to please give me a cup of coffee now if you can.', 'en')).toMatchObject({ ok: false });
+    expect(validateRepair('coffee me', 'I would like you to please give me a cup of coffee now if you can.', 'en')).toMatchObject({
+      ok: false,
+    });
   });
   it('medical content: grammar only', () => {
     expect(validateRepair('chest pain', 'I have chest pain.', 'en').ok).toBe(true);
@@ -98,36 +100,68 @@ describe('LLM safety: a repair may add grammar and politeness, nothing else', ()
     expect(validateRepair('चाय मुझे', 'कृपया मुझे दो कप चाय दीजिए', 'hi')).toMatchObject({ ok: false });
   });
   it('a translation for another listener may not add numbers or run long', () => {
-    expect(acceptLlmRepair('காபி எனக்கு', 'ta', 'en', { heardLanguage: 'எனக்கு காபி கொடுங்க', listenerLanguage: 'Please give me coffee.', english: 'Please give me coffee.' })).toMatchObject({ ok: true, sentence: 'Please give me coffee.' });
-    expect(acceptLlmRepair('காபி எனக்கு', 'ta', 'en', { heardLanguage: 'எனக்கு காபி கொடுங்க', listenerLanguage: 'Please give me 2 coffees.', english: 'Please give me 2 coffees.' })).toMatchObject({ ok: false });
+    expect(
+      acceptLlmRepair('காபி எனக்கு', 'ta', 'en', {
+        heardLanguage: 'எனக்கு காபி கொடுங்க',
+        listenerLanguage: 'Please give me coffee.',
+        english: 'Please give me coffee.',
+      }),
+    ).toMatchObject({ ok: true, sentence: 'Please give me coffee.' });
+    expect(
+      acceptLlmRepair('காபி எனக்கு', 'ta', 'en', {
+        heardLanguage: 'எனக்கு காபி கொடுங்க',
+        listenerLanguage: 'Please give me 2 coffees.',
+        english: 'Please give me 2 coffees.',
+      }),
+    ).toMatchObject({ ok: false });
   });
 });
 
 describe('LLM repair in the pipeline', () => {
   const scripted = (out: Awaited<ReturnType<LlmRepairer>>): LlmRepairer & { calls: number } => {
-    const f = Object.assign(async () => {
-      f.calls++;
-      return out;
-    }, { calls: 0 });
+    const f = Object.assign(
+      async () => {
+        f.calls++;
+        return out;
+      },
+      { calls: 0 },
+    );
     return f;
   };
   it('a safe rewrite is spoken', async () => {
     const s = freshSpeaker();
-    const repairer = scripted({ heardLanguage: 'Could you please open the window?', listenerLanguage: 'Could you please open the window?', english: 'Could you please open the window?' });
-    const r = await understand({ ...s, repairer }, { profileId: s.profileId, heardText: 'window open', localMinutes: AFTERNOON, spokenLang: 'en', replyLang: 'en' });
+    const repairer = scripted({
+      heardLanguage: 'Could you please open the window?',
+      listenerLanguage: 'Could you please open the window?',
+      english: 'Could you please open the window?',
+    });
+    const r = await understand(
+      { ...s, repairer },
+      { profileId: s.profileId, heardText: 'window open', localMinutes: AFTERNOON, spokenLang: 'en', replyLang: 'en' },
+    );
     expect(r.candidates[0]).toMatchObject({ text: 'Could you please open the window?', repairBy: 'ai', repairedFrom: 'window open' });
   });
   it('a rewrite that adds content is refused; the keyless result stands', async () => {
     const s = freshSpeaker();
-    const repairer = scripted({ heardLanguage: 'Lakshmi, please give me hot coffee.', listenerLanguage: 'x', english: 'Lakshmi, please give me hot coffee.' });
-    const r = await understand({ ...s, repairer }, { profileId: s.profileId, heardText: 'coffee me', localMinutes: AFTERNOON, spokenLang: 'en', replyLang: 'en' });
+    const repairer = scripted({
+      heardLanguage: 'Lakshmi, please give me hot coffee.',
+      listenerLanguage: 'x',
+      english: 'Lakshmi, please give me hot coffee.',
+    });
+    const r = await understand(
+      { ...s, repairer },
+      { profileId: s.profileId, heardText: 'coffee me', localMinutes: AFTERNOON, spokenLang: 'en', replyLang: 'en' },
+    );
     // Keyless result stands (here the everyday "coffee" intent), not the AI's added name and "hot".
     expect(r.candidates[0]).toMatchObject({ text: 'I would like some coffee, please.', repairBy: 'rule' });
   });
   it('the model is not asked when a saved phrase already fits', async () => {
     const s = freshSpeaker();
     const repairer = scripted({ heardLanguage: 'x', listenerLanguage: 'x', english: 'x' });
-    const r = await understand({ ...s, repairer }, { profileId: s.profileId, heardText: 'i sleep now', localMinutes: AFTERNOON, spokenLang: 'en' });
+    const r = await understand(
+      { ...s, repairer },
+      { profileId: s.profileId, heardText: 'i sleep now', localMinutes: AFTERNOON, spokenLang: 'en' },
+    );
     expect(r.candidates[0].repairBy).toBe('phrase');
     expect(repairer.calls).toBe(0);
   });
@@ -139,7 +173,12 @@ describe('✓ saves the repaired sentence as the speaker’s phrase', () => {
     const r = understandText(s, { profileId: s.profileId, heardText: 'blanket me', localMinutes: AFTERNOON, spokenLang: 'en' });
     const c = r.candidates[0];
     expect(c.text).toBe('Please give me a blanket.');
-    const fb = applyFeedback(s, { utteranceId: r.utteranceId, phraseId: null, outcome: 'confirmed', freeText: { en: c.meaningEn, native: c.texts.en } });
+    const fb = applyFeedback(s, {
+      utteranceId: r.utteranceId,
+      phraseId: null,
+      outcome: 'confirmed',
+      freeText: { en: c.meaningEn, native: c.texts.en },
+    });
     const saved = s.repo.listPhrases(s.profileId).find((p) => p.id === fb.phraseId)!;
     expect(saved.meaningEn).toBe('Please give me a blanket.');
     expect(saved.variants.map((v) => v.heardText)).toContain('blanket me');
@@ -153,11 +192,24 @@ import { validatePolish } from '../src/repair';
 describe('caregiver summary polish never adds content', () => {
   const t = 'Murugan reported head pain, 8 out of 10, getting worse, at 8:42 pm. Murugan says it is an emergency.';
   it('accepts reworded text with the same facts', () => {
-    expect(validatePolish(t, 'Murugan has head pain, 8 out of 10, and it is getting worse (at 8:42 pm). Murugan says it is an emergency.', 'en').ok).toBe(true);
+    expect(
+      validatePolish(t, 'Murugan has head pain, 8 out of 10, and it is getting worse (at 8:42 pm). Murugan says it is an emergency.', 'en')
+        .ok,
+    ).toBe(true);
   });
   it('rejects an added symptom, number or advice', () => {
-    expect(validatePolish(t, 'Murugan reported head pain and vomiting, 8 out of 10, getting worse, at 8:42 pm. It is an emergency.', 'en')).toMatchObject({ ok: false });
-    expect(validatePolish(t, 'Murugan reported head pain, 9 out of 10, getting worse, at 8:42 pm. Murugan says it is an emergency.', 'en')).toMatchObject({ ok: false });
-    expect(validatePolish(t, 'Murugan reported head pain, 8 out of 10, getting worse, at 8:42 pm. Please take him to hospital immediately.', 'en')).toMatchObject({ ok: false });
+    expect(
+      validatePolish(t, 'Murugan reported head pain and vomiting, 8 out of 10, getting worse, at 8:42 pm. It is an emergency.', 'en'),
+    ).toMatchObject({ ok: false });
+    expect(
+      validatePolish(t, 'Murugan reported head pain, 9 out of 10, getting worse, at 8:42 pm. Murugan says it is an emergency.', 'en'),
+    ).toMatchObject({ ok: false });
+    expect(
+      validatePolish(
+        t,
+        'Murugan reported head pain, 8 out of 10, getting worse, at 8:42 pm. Please take him to hospital immediately.',
+        'en',
+      ),
+    ).toMatchObject({ ok: false });
   });
 });

@@ -19,7 +19,12 @@ const SCHEMA: JsonSchema = {
     name: { type: ['string', 'null'] },
     family: {
       type: 'array',
-      items: { type: 'object', additionalProperties: false, required: ['name', 'relation'], properties: { name: { type: 'string' }, relation: { type: 'string' } } },
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'relation'],
+        properties: { name: { type: 'string' }, relation: { type: 'string' } },
+      },
     },
     languages: { type: 'array', items: { type: 'string' } },
     routine: {
@@ -38,7 +43,9 @@ const Out = z.object({
   name: z.string().trim().min(1).nullable(),
   family: z.array(z.object({ name: z.string().trim().min(1), relation: z.string().trim().min(1) })),
   languages: z.array(z.string()),
-  routine: z.array(z.object({ type: z.enum(['meal', 'medicine']), what: z.string().trim().min(1), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })),
+  routine: z.array(
+    z.object({ type: z.enum(['meal', 'medicine']), what: z.string().trim().min(1), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }),
+  ),
 });
 
 const LANGS = new Set(['ta', 'hi', 'en', 'te', 'kn', 'ml']);
@@ -51,6 +58,8 @@ export async function parseProfileWithLlm(text: string): Promise<ProfileDraft | 
     name: r.data.name,
     family: r.data.family,
     languages: [...new Set(r.data.languages.map((l) => l.toLowerCase()).filter((l) => LANGS.has(l)))],
-    routine: r.data.routine.map((x) => (x.type === 'meal' ? { type: 'meal', label: x.what, time: x.time } : { type: 'medicine', name: x.what, time: x.time })),
+    routine: r.data.routine.map((x) =>
+      x.type === 'meal' ? { type: 'meal', label: x.what, time: x.time } : { type: 'medicine', name: x.what, time: x.time },
+    ),
   };
 }

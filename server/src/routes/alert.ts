@@ -11,7 +11,11 @@ import { repo, localMinutes } from '../services.js';
 
 type ProfileRow = { id: number; name: string; caregiver_name: string | null; caregiver_phone: string | null; family_json: string };
 
-const LocationSchema = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy: z.number().nonnegative().optional() });
+const LocationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().nonnegative().optional(),
+});
 
 const AlertBody = z.object({
   profileId: OptId,
@@ -58,7 +62,10 @@ alertRouter.post('/alert', limits.alert, async (req, res) => {
   const b = body(AlertBody, req, res);
   if (!b) return;
   const profileId = b.profileId ?? repo.defaultProfileId();
-  const p = profileId ? (db.prepare('SELECT id, name, caregiver_name, caregiver_phone, family_json FROM profiles WHERE id = ?').get(profileId) as ProfileRow | undefined) : undefined;
+  const p = profileId
+    ? (db.prepare('SELECT id, name, caregiver_name, caregiver_phone, family_json FROM profiles WHERE id = ?').get(profileId) as
+        ProfileRow | undefined)
+    : undefined;
   const phraseText = b.phraseText || 'Emergency';
   if (!p) return res.status(404).json({ ok: false, error: 'no_profile' });
 
@@ -106,10 +113,31 @@ alertRouter.post('/alert', limits.alert, async (req, res) => {
         `INSERT INTO alerts (profile_id, phrase_text, status, lat, lng, accuracy_m, message, channel, error, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`,
       )
-      .run(p.id, phraseText, status, location?.lat ?? null, location?.lng ?? null, location?.accuracy ?? null, message, channel, error, createdAt).lastInsertRowid,
+      .run(
+        p.id,
+        phraseText,
+        status,
+        location?.lat ?? null,
+        location?.lng ?? null,
+        location?.accuracy ?? null,
+        message,
+        channel,
+        error,
+        createdAt,
+      ).lastInsertRowid,
   );
   log.info('alert', { id, profileId: p.id, status, channel, hasLocation: Boolean(location), reason: error });
-  res.json({ ok: true, id, status, channel, caregiverName, caregiverPhone: phone, message, whatsappUrl, smsError: status === 'simulated' ? error : null });
+  res.json({
+    ok: true,
+    id,
+    status,
+    channel,
+    caregiverName,
+    caregiverPhone: phone,
+    message,
+    whatsappUrl,
+    smsError: status === 'simulated' ? error : null,
+  });
 });
 
 /** POST /api/alert/:id/cancel — false alarm. */

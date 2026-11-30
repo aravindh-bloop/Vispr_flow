@@ -26,13 +26,102 @@ export const REPAIR = {
 
 /** Grammar / politeness words: ignored when matching meaning, and allowed to be added by a repair. */
 const FUNCTION_WORDS: Record<RepairLang, string[]> = {
-  en: ['i', 'me', 'my', 'mine', 'you', 'your', 'we', 'us', 'it', 'a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'for', 'with',
-    'is', 'am', 'are', 'be', 'do', 'want', 'wanna', 'need', 'please', 'can', 'could', 'would', 'will', 'like', 'have', 'has',
-    'give', 'get', 'some', 'and', 'just', 'im', "i'm", 'gonna', 'let', 'lets'],
-  ta: ['நான்', 'எனக்கு', 'என்', 'என்னை', 'எனக்கும்', 'நீ', 'நீங்க', 'நீங்கள்', 'ஒரு', 'வேணும்', 'வேண்டும்', 'கொடு', 'கொடுங்க',
-    'கொடுங்கள்', 'தயவுசெய்து', 'கொஞ்சம்', 'ப்ளீஸ்'],
-  hi: ['मैं', 'मुझे', 'मेरा', 'मेरी', 'मेरे', 'आप', 'तुम', 'एक', 'है', 'हूँ', 'हूं', 'हो', 'को', 'का', 'की', 'के', 'में', 'पर',
-    'चाहिए', 'चाहता', 'चाहती', 'दो', 'दीजिए', 'दीजिये', 'कृपया', 'थोड़ा', 'भी', 'ना'],
+  en: [
+    'i',
+    'me',
+    'my',
+    'mine',
+    'you',
+    'your',
+    'we',
+    'us',
+    'it',
+    'a',
+    'an',
+    'the',
+    'to',
+    'of',
+    'in',
+    'on',
+    'at',
+    'for',
+    'with',
+    'is',
+    'am',
+    'are',
+    'be',
+    'do',
+    'want',
+    'wanna',
+    'need',
+    'please',
+    'can',
+    'could',
+    'would',
+    'will',
+    'like',
+    'have',
+    'has',
+    'give',
+    'get',
+    'some',
+    'and',
+    'just',
+    'im',
+    "i'm",
+    'gonna',
+    'let',
+    'lets',
+  ],
+  ta: [
+    'நான்',
+    'எனக்கு',
+    'என்',
+    'என்னை',
+    'எனக்கும்',
+    'நீ',
+    'நீங்க',
+    'நீங்கள்',
+    'ஒரு',
+    'வேணும்',
+    'வேண்டும்',
+    'கொடு',
+    'கொடுங்க',
+    'கொடுங்கள்',
+    'தயவுசெய்து',
+    'கொஞ்சம்',
+    'ப்ளீஸ்',
+  ],
+  hi: [
+    'मैं',
+    'मुझे',
+    'मेरा',
+    'मेरी',
+    'मेरे',
+    'आप',
+    'तुम',
+    'एक',
+    'है',
+    'हूँ',
+    'हूं',
+    'हो',
+    'को',
+    'का',
+    'की',
+    'के',
+    'में',
+    'पर',
+    'चाहिए',
+    'चाहता',
+    'चाहती',
+    'दो',
+    'दीजिए',
+    'दीजिये',
+    'कृपया',
+    'थोड़ा',
+    'भी',
+    'ना',
+  ],
 };
 
 /** Times: never invented, but carried over when the speaker said them. */
@@ -47,12 +136,38 @@ const ADVERB_SAY: Record<'now' | 'later', Record<RepairLang, string>> = {
 
 /** Symptoms and medical words: never "repaired" by the keyless rules; LLM repairs of these are grammar-only. */
 const SYMPTOMS: Record<RepairLang, string[]> = {
-  en: ['pain', 'hurt', 'hurts', 'hurting', 'ache', 'aching', 'fever', 'cough', 'dizzy', 'vomit', 'vomiting', 'sick', 'bleeding',
-    'blood', 'breathe', 'breath', 'breathing', 'chest', 'headache', 'cold', 'numb', 'weak'],
+  en: [
+    'pain',
+    'hurt',
+    'hurts',
+    'hurting',
+    'ache',
+    'aching',
+    'fever',
+    'cough',
+    'dizzy',
+    'vomit',
+    'vomiting',
+    'sick',
+    'bleeding',
+    'blood',
+    'breathe',
+    'breath',
+    'breathing',
+    'chest',
+    'headache',
+    'cold',
+    'numb',
+    'weak',
+  ],
   ta: ['வலி', 'வலிக்குது', 'வலிக்கிறது', 'காய்ச்சல்', 'இருமல்', 'மயக்கம்', 'வாந்தி', 'மூச்சு', 'ரத்தம்', 'நெஞ்சு'],
   hi: ['दर्द', 'बुखार', 'खांसी', 'खाँसी', 'चक्कर', 'उल्टी', 'सांस', 'साँस', 'खून', 'सीने', 'सीना'],
 };
-const MEDICAL = { en: ['medicine', 'tablet', 'tablets', 'pill', 'pills', 'doctor', 'dose', 'insulin', 'injection'], ta: ['மாத்திரை', 'மருந்து', 'டாக்டர்', 'ஊசி'], hi: ['दवा', 'दवाई', 'गोली', 'डॉक्टर', 'इंजेक्शन'] } as const;
+const MEDICAL = {
+  en: ['medicine', 'tablet', 'tablets', 'pill', 'pills', 'doctor', 'dose', 'insulin', 'injection'],
+  ta: ['மாத்திரை', 'மருந்து', 'டாக்டர்', 'ஊசி'],
+  hi: ['दवा', 'दवाई', 'गोली', 'डॉक्टर', 'इंजेक्शन'],
+} as const;
 
 /** Single words that are answers or greetings, not requests ("yes" must never become "I need yes"). */
 const INTERJECTIONS: Record<RepairLang, string[]> = {
@@ -62,28 +177,138 @@ const INTERJECTIONS: Record<RepairLang, string[]> = {
 };
 
 /** English words that are verbs: "sleep" → "I want to sleep", never "I need sleep"; never "Please give me help". */
-const EN_VERBS = ['sleep', 'eat', 'drink', 'go', 'sit', 'stand', 'walk', 'rest', 'pee', 'poop', 'bathe', 'wash', 'lie', 'read',
-  'pray', 'talk', 'call', 'tell', 'show', 'bring', 'take', 'wake', 'leave', 'hold', 'lift', 'come', 'play', 'watch', 'listen',
-  'change', 'move', 'turn', 'open', 'close', 'shower', 'brush', 'shave', 'dress', 'cook', 'write'];
+const EN_VERBS = [
+  'sleep',
+  'eat',
+  'drink',
+  'go',
+  'sit',
+  'stand',
+  'walk',
+  'rest',
+  'pee',
+  'poop',
+  'bathe',
+  'wash',
+  'lie',
+  'read',
+  'pray',
+  'talk',
+  'call',
+  'tell',
+  'show',
+  'bring',
+  'take',
+  'wake',
+  'leave',
+  'hold',
+  'lift',
+  'come',
+  'play',
+  'watch',
+  'listen',
+  'change',
+  'move',
+  'turn',
+  'open',
+  'close',
+  'shower',
+  'brush',
+  'shave',
+  'dress',
+  'cook',
+  'write',
+];
 /** "I <x> now": x must be an action, not an auxiliary or a feeling ("I feel cold now" stays as said). */
-const EN_NOT_ACTION = ['am', 'want', 'need', 'have', 'can', 'will', 'would', 'do', 'did', 'was', 'feel', 'like', 'think', 'love',
-  'know', 'see', 'hear', 'understand', 'remember', 'forgot', 'miss', 'hate', 'hope', 'mean', 'must', 'should', 'could', 'may'];
+const EN_NOT_ACTION = [
+  'am',
+  'want',
+  'need',
+  'have',
+  'can',
+  'will',
+  'would',
+  'do',
+  'did',
+  'was',
+  'feel',
+  'like',
+  'think',
+  'love',
+  'know',
+  'see',
+  'hear',
+  'understand',
+  'remember',
+  'forgot',
+  'miss',
+  'hate',
+  'hope',
+  'mean',
+  'must',
+  'should',
+  'could',
+  'may',
+];
 
 /** Tamil / Hindi action words → "want to" form (small, explicit tables; anything else is treated as a noun). */
 const TA_WANT: Record<string, string> = {
-  'தூங்கு': 'தூங்கணும்', 'சாப்பிடு': 'சாப்பிடணும்', 'குடி': 'குடிக்கணும்', 'போ': 'போகணும்', 'உட்காரு': 'உட்காரணும்',
-  'படு': 'படுக்கணும்', 'குளி': 'குளிக்கணும்', 'நட': 'நடக்கணும்', 'பேசு': 'பேசணும்', 'எழுந்திரு': 'எழுந்திருக்கணும்',
+  தூங்கு: 'தூங்கணும்',
+  சாப்பிடு: 'சாப்பிடணும்',
+  குடி: 'குடிக்கணும்',
+  போ: 'போகணும்',
+  உட்காரு: 'உட்காரணும்',
+  படு: 'படுக்கணும்',
+  குளி: 'குளிக்கணும்',
+  நட: 'நடக்கணும்',
+  பேசு: 'பேசணும்',
+  எழுந்திரு: 'எழுந்திருக்கணும்',
 };
 const HI_INFINITIVE: Record<string, string> = {
-  'सो': 'सोना', 'खा': 'खाना', 'पी': 'पीना', 'जा': 'जाना', 'बैठ': 'बैठना', 'लेट': 'लेटना', 'नहा': 'नहाना', 'चल': 'चलना',
-  'उठ': 'उठना', 'बात': 'बात करनी',
+  सो: 'सोना',
+  खा: 'खाना',
+  पी: 'पीना',
+  जा: 'जाना',
+  बैठ: 'बैठना',
+  लेट: 'लेटना',
+  नहा: 'नहाना',
+  चल: 'चलना',
+  उठ: 'उठना',
+  बात: 'बात करनी',
 };
 /** Hindi words ending in -ना that are nouns, not infinitives. */
 const HI_NOUNS_IN_NA = ['खाना', 'पाना', 'गाना'];
 
 /** Uncountable things take no article ("I need water"); other single nouns take a/an ("I need a blanket"). */
-const EN_MASS = ['water', 'food', 'coffee', 'tea', 'milk', 'juice', 'rice', 'bread', 'soup', 'medicine', 'help', 'air', 'rest',
-  'sugar', 'salt', 'ice', 'money', 'music', 'silence', 'privacy', 'company', 'light', 'fruit', 'oil', 'cream', 'lotion', 'toilet'];
+const EN_MASS = [
+  'water',
+  'food',
+  'coffee',
+  'tea',
+  'milk',
+  'juice',
+  'rice',
+  'bread',
+  'soup',
+  'medicine',
+  'help',
+  'air',
+  'rest',
+  'sugar',
+  'salt',
+  'ice',
+  'money',
+  'music',
+  'silence',
+  'privacy',
+  'company',
+  'light',
+  'fruit',
+  'oil',
+  'cream',
+  'lotion',
+  'toilet',
+];
 function withArticle(noun: string): string {
   if (has(EN_MASS, noun) || /s$/.test(noun)) return noun;
   return `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`;
@@ -127,11 +352,20 @@ export function contentWords(text: string, lang: RepairLang): string[] {
 }
 
 export function isMedical(text: string, lang: RepairLang = scriptLang(text)): boolean {
-  return tokens(text).some((w) => has(SYMPTOMS[lang], w) || has(MEDICAL[lang] as readonly string[], w) || SYMPTOMS[lang].some((s) => s.length >= 3 && w.startsWith(s)));
+  return tokens(text).some(
+    (w) =>
+      has(SYMPTOMS[lang], w) || has(MEDICAL[lang] as readonly string[], w) || SYMPTOMS[lang].some((s) => s.length >= 3 && w.startsWith(s)),
+  );
 }
 
 function adverbsIn(text: string, lang: RepairLang): ('now' | 'later')[] {
-  return [...new Set(tokens(text).map((w) => adverbOf(w, lang)).filter((a): a is 'now' | 'later' => a !== null))];
+  return [
+    ...new Set(
+      tokens(text)
+        .map((w) => adverbOf(w, lang))
+        .filter((a): a is 'now' | 'later' => a !== null),
+    ),
+  ];
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -151,7 +385,7 @@ export function phraseBankMatch(heard: string, lang: RepairLang, phrases: Phrase
   let best: PhraseMatch | null = null;
   for (const p of phrases) {
     const all = textsFor(p);
-    const own = lang === 'en' ? p.meaningEn : all[lang] ?? (scriptLang(p.textNative ?? '') === lang ? p.textNative : null);
+    const own = lang === 'en' ? p.meaningEn : (all[lang] ?? (scriptLang(p.textNative ?? '') === lang ? p.textNative : null));
     if (!own) continue;
     const target = contentWords(own, lang);
     if (!target.length) continue;
@@ -187,40 +421,56 @@ export function ruleRepair(heard: string, lang: RepairLang): RepairResult | null
   if (w.some((x) => has(SYMPTOMS[lang], x))) return null;
   const time = adverbsIn(heard, lang)[0];
   const core = w.filter((x) => !adverbOf(x, lang) && !(lang === 'hi' && x === 'में'));
+  const rules = { en: englishRules, ta: tamilRules, hi: hindiRules }[lang];
+  return rules(core, time);
+}
 
-  if (lang === 'en') {
-    // "I <verb> now" → "I want to <verb> now"
-    if (core.length === 2 && core[0] === 'i' && time && !has(EN_NOT_ACTION, core[1])) {
-      return { sentence: `I want to ${core[1]} ${time}.`, rule: 'en:i-verb-now' };
-    }
-    // "<noun> me" → "Please give me <noun>"
-    if (core.length === 2 && core[1] === 'me' && !has(EN_VERBS, core[0]) && !has(INTERJECTIONS.en, core[0]) && !has(FUNCTION_WORDS.en, core[0])) {
-      return { sentence: `Please give me ${withArticle(core[0])}${time ? ` ${time}` : ''}.`, rule: 'en:noun-me' };
-    }
-    // bare known verb → "I want to <verb>". (No "I need <word>" for unknown single words: a misheard word would
-    // become a confident nonsense request. Everyday nouns are handled by intents.ts.)
-    if (core.length === 1 && has(EN_VERBS, core[0])) return { sentence: `I want to ${core[0]}${time ? ` ${time}` : ''}.`, rule: 'en:bare-verb' };
-    return null;
+type Adverb = ReturnType<typeof adverbsIn>[number];
+const isContentWord = (lang: RepairLang, x: string) => !has(INTERJECTIONS[lang], x) && !has(FUNCTION_WORDS[lang], x);
+
+/** English: "I <verb> now", "<noun> me", a bare known verb. */
+function englishRules(core: string[], time: Adverb | undefined): RepairResult | null {
+  const then = time ? ` ${time}` : '';
+  // "I <verb> now" → "I want to <verb> now"
+  if (core.length === 2 && core[0] === 'i' && time && !has(EN_NOT_ACTION, core[1])) {
+    return { sentence: `I want to ${core[1]} ${time}.`, rule: 'en:i-verb-now' };
   }
-
-  if (lang === 'ta') {
-    const now = time ? `${ADVERB_SAY[time].ta} ` : '';
-    // "நான் <verb> இப்போ" → "நான் இப்போ <verb>-ணும்" ; "நான் <noun> இப்போ" → "எனக்கு இப்போ <noun> வேணும்"
-    if (core.length === 2 && core[0] === 'நான்' && time && !has(INTERJECTIONS.ta, core[1])) {
-      const v = TA_WANT[core[1]];
-      return v ? { sentence: `நான் ${now}${v}.`, rule: 'ta:i-verb-now' } : { sentence: `எனக்கு ${now}${core[1]} வேணும்.`, rule: 'ta:i-noun-now' };
-    }
-    // "<noun> எனக்கு" / "எனக்கு <noun>" → "தயவுசெய்து எனக்கு <noun> கொடுங்க"
-    if (core.length === 2 && (core[0] === 'எனக்கு' || core[1] === 'எனக்கு')) {
-      const n = core[0] === 'எனக்கு' ? core[1] : core[0];
-      if (!has(INTERJECTIONS.ta, n) && !has(FUNCTION_WORDS.ta, n) && !TA_WANT[n]) return { sentence: `தயவுசெய்து எனக்கு ${now}${n} கொடுங்க.`, rule: 'ta:noun-me' };
-    }
-    // bare known verb → "நான் <verb>-ணும்" (unknown single words are not turned into requests)
-    if (core.length === 1 && TA_WANT[core[0]]) return { sentence: `நான் ${now}${TA_WANT[core[0]]}.`, rule: 'ta:bare-verb' };
-    return null;
+  // "<noun> me" → "Please give me <noun>"
+  if (core.length === 2 && core[1] === 'me' && !has(EN_VERBS, core[0]) && isContentWord('en', core[0])) {
+    return { sentence: `Please give me ${withArticle(core[0])}${then}.`, rule: 'en:noun-me' };
   }
+  // bare known verb → "I want to <verb>". (No "I need <word>" for unknown single words: a misheard word would
+  // become a confident nonsense request. Everyday nouns are handled by intents.ts.)
+  if (core.length === 1 && has(EN_VERBS, core[0])) return { sentence: `I want to ${core[0]}${then}.`, rule: 'en:bare-verb' };
+  return null;
+}
 
-  // Hindi (gender-neutral forms: "मुझे … है / चाहिए").
+/** The other word of a two-word "<noun> me" / "me <noun>" phrase, or null. */
+function otherThan(core: string[], me: string): string | null {
+  if (core.length !== 2 || (core[0] !== me && core[1] !== me)) return null;
+  return core[0] === me ? core[1] : core[0];
+}
+
+/** Tamil: "நான் <verb/noun> இப்போ", "<noun> எனக்கு", a bare known verb. */
+function tamilRules(core: string[], time: Adverb | undefined): RepairResult | null {
+  const now = time ? `${ADVERB_SAY[time].ta} ` : '';
+  // "நான் <verb> இப்போ" → "நான் இப்போ <verb>-ணும்" ; "நான் <noun> இப்போ" → "எனக்கு இப்போ <noun> வேணும்"
+  if (core.length === 2 && core[0] === 'நான்' && time && !has(INTERJECTIONS.ta, core[1])) {
+    const v = TA_WANT[core[1]];
+    return v
+      ? { sentence: `நான் ${now}${v}.`, rule: 'ta:i-verb-now' }
+      : { sentence: `எனக்கு ${now}${core[1]} வேணும்.`, rule: 'ta:i-noun-now' };
+  }
+  // "<noun> எனக்கு" / "எனக்கு <noun>" → "தயவுசெய்து எனக்கு <noun> கொடுங்க"
+  const n = otherThan(core, 'எனக்கு');
+  if (n && isContentWord('ta', n) && !TA_WANT[n]) return { sentence: `தயவுசெய்து எனக்கு ${now}${n} கொடுங்க.`, rule: 'ta:noun-me' };
+  // bare known verb → "நான் <verb>-ணும்" (unknown single words are not turned into requests)
+  if (core.length === 1 && TA_WANT[core[0]]) return { sentence: `நான் ${now}${TA_WANT[core[0]]}.`, rule: 'ta:bare-verb' };
+  return null;
+}
+
+/** Hindi (gender-neutral forms: "मुझे … है / चाहिए"). */
+function hindiRules(core: string[], time: Adverb | undefined): RepairResult | null {
   const now = time ? `${ADVERB_SAY[time].hi} ` : '';
   const infinitive = (x: string) => HI_INFINITIVE[x] ?? (x.endsWith('ना') && !has(HI_NOUNS_IN_NA, x) ? x : null);
   // "मैं <verb> अभी" → "मुझे अभी <verb>ना है" ; "मैं <noun> अभी" → "मुझे अभी <noun> चाहिए"
@@ -229,10 +479,8 @@ export function ruleRepair(heard: string, lang: RepairLang): RepairResult | null
     return v ? { sentence: `मुझे ${now}${v} है।`, rule: 'hi:i-verb-now' } : { sentence: `मुझे ${now}${core[1]} चाहिए।`, rule: 'hi:i-noun-now' };
   }
   // "<noun> मुझे" / "मुझे <noun>" → "कृपया मुझे <noun> दीजिए"
-  if (core.length === 2 && (core[0] === 'मुझे' || core[1] === 'मुझे')) {
-    const n = core[0] === 'मुझे' ? core[1] : core[0];
-    if (!has(INTERJECTIONS.hi, n) && !has(FUNCTION_WORDS.hi, n) && !HI_INFINITIVE[n]) return { sentence: `कृपया मुझे ${now}${n} दीजिए।`, rule: 'hi:noun-me' };
-  }
+  const n = otherThan(core, 'मुझे');
+  if (n && isContentWord('hi', n) && !HI_INFINITIVE[n]) return { sentence: `कृपया मुझे ${now}${n} दीजिए।`, rule: 'hi:noun-me' };
   // bare known verb → "मुझे <verb>ना है" (unknown single words are not turned into requests)
   if (core.length === 1 && HI_INFINITIVE[core[0]]) return { sentence: `मुझे ${now}${HI_INFINITIVE[core[0]]} है।`, rule: 'hi:bare-verb' };
   return null;
@@ -263,7 +511,11 @@ export function validateRepair(heard: string, repaired: string, lang: RepairLang
   if (newNumber) return { ok: false, reason: `added number ${newNumber}` };
   if (lang === 'en') {
     const inWords = new Set(tokens(heard));
-    const names = repaired.split(/\s+/).slice(1).map((x) => x.replace(/[^\p{L}']/gu, '')).filter((x) => /^\p{Lu}/u.test(x) && x !== 'I');
+    const names = repaired
+      .split(/\s+/)
+      .slice(1)
+      .map((x) => x.replace(/[^\p{L}']/gu, ''))
+      .filter((x) => /^\p{Lu}/u.test(x) && x !== 'I');
     const newName = names.find((n) => !inWords.has(n.toLowerCase()));
     if (newName) return { ok: false, reason: `added name ${newName}` };
   }
@@ -314,7 +566,12 @@ export type LlmRepairer = (input: { heard: string; heardLang: RepairLang; listen
  * listener-language and English versions must also be short and add no numbers (they can't be word-checked
  * against a different language). Returns the version to speak, or why it was refused.
  */
-export function acceptLlmRepair(heard: string, heardLang: RepairLang, listenerLang: RepairLang, r: LlmRepair): { ok: true; sentence: string; english: string } | { ok: false; reason: string } {
+export function acceptLlmRepair(
+  heard: string,
+  heardLang: RepairLang,
+  listenerLang: RepairLang,
+  r: LlmRepair,
+): { ok: true; sentence: string; english: string } | { ok: false; reason: string } {
   const own = validateRepair(heard, r.heardLanguage, heardLang);
   if (!own.ok) return own;
   if (heardLang === 'en') {

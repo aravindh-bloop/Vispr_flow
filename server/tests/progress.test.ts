@@ -4,7 +4,12 @@ import { applyFeedback } from '../src/learning';
 import { understandText } from '../src/understand';
 import { AFTERNOON, freshSpeaker } from './helpers';
 
-const row = (outcome: string | null, pickedRank: number | null = null, createdAt = '2026-11-29 08:00:00', engineStt = 'local-whisper') => ({ createdAt, outcome, engineStt, pickedRank });
+const row = (outcome: string | null, pickedRank: number | null = null, createdAt = '2026-11-29 08:00:00', engineStt = 'local-whisper') => ({
+  createdAt,
+  outcome,
+  engineStt,
+  pickedRank,
+});
 
 describe('first-guess rule', () => {
   it('counts auto-spoken, confirmed and first-card picks as understood', () => {
@@ -46,14 +51,19 @@ describe('computeProgress', () => {
     expect(p.days[0].clarity).toBeNull();
   });
   it('learning curve is a rolling 20-attempt accuracy in time order', () => {
-    const rows = Array.from({ length: 40 }, (_, i) => row(i < 20 ? 'rejected' : 'confirmed', i < 20 ? null : 1, `2026-11-29 0${Math.floor(i / 10)}:${String(i % 10).padStart(2, '0')}:00`));
+    const rows = Array.from({ length: 40 }, (_, i) =>
+      row(i < 20 ? 'rejected' : 'confirmed', i < 20 ? null : 1, `2026-11-29 0${Math.floor(i / 10)}:${String(i % 10).padStart(2, '0')}:00`),
+    );
     const c = computeProgress(rows, 'UTC', now).learningCurve;
     expect(c[0].accuracy).toBe(0);
     expect(c.at(-1)!.accuracy).toBe(1);
     expect(c.find((x) => x.n === 30)!.accuracy).toBe(0.5);
   });
   it('exports CSV', () => {
-    const csv = daysCsv([{ date: '2026-11-29', attempts: 4, firstGuess: 3, clarity: 0.75 }, { date: '2026-11-28', attempts: 0, firstGuess: 0, clarity: null }]);
+    const csv = daysCsv([
+      { date: '2026-11-29', attempts: 4, firstGuess: 3, clarity: 0.75 },
+      { date: '2026-11-28', attempts: 0, firstGuess: 0, clarity: null },
+    ]);
     expect(csv).toBe('date,attempts,first_guess,clarity_percent\n2026-11-29,4,3,75\n2026-11-28,0,0,\n');
   });
 });

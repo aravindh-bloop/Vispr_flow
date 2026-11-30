@@ -34,7 +34,11 @@ export function whatsappLink(phoneE164: string | null, text: string): string {
 }
 
 export function alertMessage(a: {
-  speakerName: string; phraseText: string; meaningEn?: string | null; location?: Location | null; time: string;
+  speakerName: string;
+  phraseText: string;
+  meaningEn?: string | null;
+  location?: Location | null;
+  time: string;
   /** Triage paragraph(s) the speaker confirmed; replaces the one-line "They said …". */
   summary?: string | null;
 }): string {
@@ -45,21 +49,26 @@ export function alertMessage(a: {
 }
 
 export function twilioConfigured(): boolean {
-  const auth = (config.twilioAccountSid && config.twilioAuthToken) || (config.twilioAccountSid && config.twilioApiKey && config.twilioApiSecret);
+  const auth =
+    (config.twilioAccountSid && config.twilioAuthToken) || (config.twilioAccountSid && config.twilioApiKey && config.twilioApiSecret);
   return Boolean(auth && (config.twilioFrom || config.twilioMessagingServiceSid));
 }
 
 export function twilioRequest(to: string, body: string): { url: string; init: RequestInit } {
-  const user = config.twilioApiKey ?? config.twilioAccountSid!;
-  const pass = config.twilioApiSecret ?? config.twilioAuthToken!;
+  const sid = config.twilioAccountSid ?? '';
+  const user = config.twilioApiKey ?? sid;
+  const pass = config.twilioApiSecret ?? config.twilioAuthToken ?? '';
   const form = new URLSearchParams({ To: to, Body: body });
   if (config.twilioMessagingServiceSid) form.set('MessagingServiceSid', config.twilioMessagingServiceSid);
-  else form.set('From', config.twilioFrom!);
+  else form.set('From', config.twilioFrom ?? '');
   return {
-    url: `${config.twilioApiUrl.replace(/\/$/, '')}/Accounts/${encodeURIComponent(config.twilioAccountSid!)}/Messages.json`,
+    url: `${config.twilioApiUrl.replace(/\/$/, '')}/Accounts/${encodeURIComponent(sid)}/Messages.json`,
     init: {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}` },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`,
+      },
       body: form.toString(),
     },
   };

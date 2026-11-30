@@ -17,7 +17,11 @@ const styles = {
 const BASE = ['min-h-20', 'rounded-3xl', 'px-8', 'py-4', 'text-[32px]', 'font-bold', 'active:scale-[0.98]', 'disabled:opacity-50'];
 /** Utility groups a caller may override; Tailwind can't resolve two classes of one group by order, so drop the base one. */
 const GROUPS: [RegExp, RegExp][] = [
-  [/^px-/, /^px-/], [/^py-/, /^py-/], [/^text-\[\d/, /^text-\[\d/], [/^min-h-/, /^min-h-/], [/^rounded-/, /^rounded-/],
+  [/^px-/, /^px-/],
+  [/^py-/, /^py-/],
+  [/^text-\[\d/, /^text-\[\d/],
+  [/^min-h-/, /^min-h-/],
+  [/^rounded-/, /^rounded-/],
 ];
 function merge(extra: string): string {
   const mine = extra.split(/\s+/).filter(Boolean);

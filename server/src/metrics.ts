@@ -13,7 +13,10 @@ const key = (labels: Labels) =>
 
 class Counter {
   private values = new Map<string, number>();
-  constructor(readonly name: string, readonly help: string) {}
+  constructor(
+    readonly name: string,
+    readonly help: string,
+  ) {}
   inc(labels: Labels = {}, by = 1): void {
     const k = key(labels);
     this.values.set(k, (this.values.get(k) ?? 0) + by);
@@ -36,7 +39,11 @@ const BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60];
 
 class Histogram {
   private series = new Map<string, { counts: number[]; sum: number; count: number }>();
-  constructor(readonly name: string, readonly help: string, readonly buckets = BUCKETS) {}
+  constructor(
+    readonly name: string,
+    readonly help: string,
+    readonly buckets = BUCKETS,
+  ) {}
   observe(labels: Labels, seconds: number): void {
     const k = key(labels);
     const s = this.series.get(k) ?? { counts: this.buckets.map(() => 0), sum: 0, count: 0 };
@@ -75,7 +82,9 @@ export const metrics = {
 export const since = (startedMs: number) => (Date.now() - startedMs) / 1000;
 
 export function renderMetrics(): string {
-  return `${Object.values(metrics).map((m) => m.render()).join('\n\n')}\n`;
+  return `${Object.values(metrics)
+    .map((m) => m.render())
+    .join('\n\n')}\n`;
 }
 
 export function resetMetrics(): void {

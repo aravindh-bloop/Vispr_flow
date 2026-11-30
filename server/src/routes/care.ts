@@ -11,8 +11,20 @@ import { polishSummary } from '../repair-llm.js';
 export const careRouter = Router();
 
 const CareLogBody = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('pain'), profileId: Id, date: IsoDate, area: z.enum(PAIN_AREAS), level: z.number().int().min(0).max(10).nullish() }),
-  z.object({ kind: z.literal('routine'), profileId: Id, date: IsoDate, key: z.string().min(1).max(60), value: z.enum(ROUTINE_VALUES as [string, ...string[]]) }),
+  z.object({
+    kind: z.literal('pain'),
+    profileId: Id,
+    date: IsoDate,
+    area: z.enum(PAIN_AREAS),
+    level: z.number().int().min(0).max(10).nullish(),
+  }),
+  z.object({
+    kind: z.literal('routine'),
+    profileId: Id,
+    date: IsoDate,
+    key: z.string().min(1).max(60),
+    value: z.enum(ROUTINE_VALUES as [string, ...string[]]),
+  }),
 ]);
 const CareQuery = z.object({ profileId: Id, date: IsoDate });
 const SummaryQuery = CareQuery.extend({
@@ -23,8 +35,14 @@ const PolishBody = z.object({ text: text(1200).min(1), lang: Lang.default('en') 
 
 function rowsFor(profileId: number, sinceDate: string): CareRow[] {
   return (
-    db.prepare('SELECT kind, item, value, local_date, created_at FROM health_log WHERE profile_id = ? AND local_date >= ? ORDER BY id').all(profileId, sinceDate) as {
-      kind: 'pain' | 'routine'; item: string; value: string; local_date: string; created_at: string;
+    db
+      .prepare('SELECT kind, item, value, local_date, created_at FROM health_log WHERE profile_id = ? AND local_date >= ? ORDER BY id')
+      .all(profileId, sinceDate) as {
+      kind: 'pain' | 'routine';
+      item: string;
+      value: string;
+      local_date: string;
+      created_at: string;
     }[]
   ).map((r) => ({ kind: r.kind, item: r.item, value: r.value, localDate: r.local_date, createdAt: r.created_at }));
 }
@@ -57,7 +75,11 @@ careRouter.post('/care/log', (req, res) => {
     value = b.value;
   }
 
-  const id = Number(db.prepare('INSERT INTO health_log (profile_id, kind, item, value, local_date) VALUES (?, ?, ?, ?, ?)').run(profileId, b.kind, item, value, date).lastInsertRowid);
+  const id = Number(
+    db
+      .prepare('INSERT INTO health_log (profile_id, kind, item, value, local_date) VALUES (?, ?, ?, ?, ?)')
+      .run(profileId, b.kind, item, value, date).lastInsertRowid,
+  );
   log.info('care_log', { profileId, kind: b.kind, item, value });
   res.json({ ok: true, id });
 });
@@ -70,7 +92,13 @@ careRouter.get('/care', (req, res) => {
   const profile = repo.getProfile(profileId);
   if (!profile) return res.status(404).json({ ok: false, error: 'no_profile' });
   const rows = rowsFor(profileId, since(date, 30));
-  res.json({ ok: true, date, routine: routineToday(profile.routine, rows, date), adherence: adherence(profile.routine, rows, date), pain: recentPain(rows) });
+  res.json({
+    ok: true,
+    date,
+    routine: routineToday(profile.routine, rows, date),
+    adherence: adherence(profile.routine, rows, date),
+    pain: recentPain(rows),
+  });
 });
 
 /** GET /api/care/summary?profileId=&date=&clarity=&attempts= — shareable plain-text day summary. */
@@ -82,8 +110,12 @@ careRouter.get('/care/summary', (req, res) => {
   if (!profile) return res.status(404).json({ ok: false, error: 'no_profile' });
   const rows = rowsFor(profileId, since(date, 1));
   const text = dailySummary({
-    name: profile.name, date, clarity: q.clarity ?? null, attempts: q.attempts ?? 0,
-    routine: routineToday(profile.routine, rows, date), pain: recentPain(rows, 50),
+    name: profile.name,
+    date,
+    clarity: q.clarity ?? null,
+    attempts: q.attempts ?? 0,
+    routine: routineToday(profile.routine, rows, date),
+    pain: recentPain(rows, 50),
   });
   res.json({ ok: true, text });
 });

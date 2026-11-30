@@ -19,14 +19,82 @@ export const FUSION = {
 
 /** English words that make a candidate medical. Deliberately broad: over-asking is the safe failure. */
 export const MEDICAL_TERMS = [
-  'pain', 'painful', 'hurt', 'hurts', 'hurting', 'ache', 'aches', 'aching', 'sore', 'sick', 'fever', 'dizzy', 'vomit', 'vomiting', 'nausea', 'bleeding', 'blood',
-  'medicine', 'medicines', 'medication', 'meds', 'tablet', 'tablets', 'pill', 'pills', 'dose', 'dosage', 'insulin', 'injection', 'inhaler', 'drug', 'drugs', 'syrup',
-  'breath', 'breathe', 'breathing', 'breathless', 'choking', 'cough', 'oxygen',
-  'head', 'chest', 'heart', 'stomach', 'belly', 'leg', 'legs', 'arm', 'arms', 'back', 'neck', 'throat', 'eye', 'eyes', 'ear', 'ears', 'tooth', 'teeth',
-  'knee', 'knees', 'foot', 'feet', 'hand', 'hands', 'shoulder', 'hip', 'skin', 'mouth', 'tongue', 'bp', 'sugar', 'pressure',
+  'pain',
+  'painful',
+  'hurt',
+  'hurts',
+  'hurting',
+  'ache',
+  'aches',
+  'aching',
+  'sore',
+  'sick',
+  'fever',
+  'dizzy',
+  'vomit',
+  'vomiting',
+  'nausea',
+  'bleeding',
+  'blood',
+  'medicine',
+  'medicines',
+  'medication',
+  'meds',
+  'tablet',
+  'tablets',
+  'pill',
+  'pills',
+  'dose',
+  'dosage',
+  'insulin',
+  'injection',
+  'inhaler',
+  'drug',
+  'drugs',
+  'syrup',
+  'breath',
+  'breathe',
+  'breathing',
+  'breathless',
+  'choking',
+  'cough',
+  'oxygen',
+  'head',
+  'chest',
+  'heart',
+  'stomach',
+  'belly',
+  'leg',
+  'legs',
+  'arm',
+  'arms',
+  'back',
+  'neck',
+  'throat',
+  'eye',
+  'eyes',
+  'ear',
+  'ears',
+  'tooth',
+  'teeth',
+  'knee',
+  'knees',
+  'foot',
+  'feet',
+  'hand',
+  'hands',
+  'shoulder',
+  'hip',
+  'skin',
+  'mouth',
+  'tongue',
+  'bp',
+  'sugar',
+  'pressure',
 ];
 const MEDICAL_RE = new RegExp(`\\b(${MEDICAL_TERMS.join('|')})\\b`, 'i');
 
+/** True when the English text mentions a medical term (pain, medicine, breathing…): those are capped for confirmation. */
 export function isMedical(textEn: string): boolean {
   return MEDICAL_RE.test(textEn);
 }
@@ -45,6 +113,11 @@ export type FusedCandidate = {
   icon: string | null;
 };
 
+/**
+ * Fuses the LLM's candidates with the phonetic pool (weights in FUSION): a bank phrase scores
+ * 0.6·llm + 0.4·phonetic, a free-text sentence 0.85·llm, a phrase only the phonetic decoder found 0.4·phonetic;
+ * medical content is capped at 0.79 so it is never auto-spoken. Returns the top candidates.
+ */
 export function fuse(
   llm: LlmCandidate[],
   phoneticPool: { phraseId: number; confidence: number }[],
@@ -63,16 +136,29 @@ export function fuse(
     if (phrase) {
       const p = phon.get(phrase.id) ?? 0;
       put(`p${phrase.id}`, {
-        phraseId: phrase.id, textEn: phrase.meaningEn, textReply: null,
+        phraseId: phrase.id,
+        textEn: phrase.meaningEn,
+        textReply: null,
         confidence: FUSION.LLM_WEIGHT * c.confidence + FUSION.PHONETIC_WEIGHT * p,
-        llmConfidence: c.confidence, phoneticConfidence: p, freeText: false, medicalCapped: false,
-        isEmergency: phrase.isEmergency, icon: phrase.icon,
+        llmConfidence: c.confidence,
+        phoneticConfidence: p,
+        freeText: false,
+        medicalCapped: false,
+        isEmergency: phrase.isEmergency,
+        icon: phrase.icon,
       });
     } else {
       put(`t${c.textEn.toLowerCase()}`, {
-        phraseId: null, textEn: c.textEn, textReply: c.textReply || null,
+        phraseId: null,
+        textEn: c.textEn,
+        textReply: c.textReply || null,
         confidence: FUSION.FREE_TEXT_FACTOR * c.confidence,
-        llmConfidence: c.confidence, phoneticConfidence: null, freeText: true, medicalCapped: false, isEmergency: false, icon: '💬',
+        llmConfidence: c.confidence,
+        phoneticConfidence: null,
+        freeText: true,
+        medicalCapped: false,
+        isEmergency: false,
+        icon: '💬',
       });
     }
   }
@@ -81,13 +167,23 @@ export function fuse(
     const phrase = byId.get(phraseId);
     if (!phrase || out.has(`p${phraseId}`)) continue;
     put(`p${phraseId}`, {
-      phraseId, textEn: phrase.meaningEn, textReply: null, confidence: FUSION.PHONETIC_WEIGHT * confidence,
-      llmConfidence: null, phoneticConfidence: confidence, freeText: false, medicalCapped: false, isEmergency: phrase.isEmergency, icon: phrase.icon,
+      phraseId,
+      textEn: phrase.meaningEn,
+      textReply: null,
+      confidence: FUSION.PHONETIC_WEIGHT * confidence,
+      llmConfidence: null,
+      phoneticConfidence: confidence,
+      freeText: false,
+      medicalCapped: false,
+      isEmergency: phrase.isEmergency,
+      icon: phrase.icon,
     });
   }
 
   return [...out.values()]
-    .map((c) => (isMedical(c.textEn) && c.confidence > FUSION.MEDICAL_CAP ? { ...c, confidence: FUSION.MEDICAL_CAP, medicalCapped: true } : c))
+    .map((c) =>
+      isMedical(c.textEn) && c.confidence > FUSION.MEDICAL_CAP ? { ...c, confidence: FUSION.MEDICAL_CAP, medicalCapped: true } : c,
+    )
     .map((c) => ({ ...c, confidence: Math.round(c.confidence * 1000) / 1000 }))
     .sort((a, b) => b.confidence - a.confidence)
     .slice(0, FUSION.TOP_N);

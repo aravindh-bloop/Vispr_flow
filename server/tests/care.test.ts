@@ -7,7 +7,14 @@ const routine = [
   { type: 'meal', label: 'Lunch', time: '13:00' },
 ];
 const bp = routineKey(routine[0]);
-const row = (p: Partial<CareRow>): CareRow => ({ kind: 'routine', item: bp, value: 'taken', localDate: '2026-11-29', createdAt: '2026-11-29 03:00:00', ...p });
+const row = (p: Partial<CareRow>): CareRow => ({
+  kind: 'routine',
+  item: bp,
+  value: 'taken',
+  localDate: '2026-11-29',
+  createdAt: '2026-11-29 03:00:00',
+  ...p,
+});
 
 describe('care log', () => {
   it('keys routine items stably', () => {
@@ -16,7 +23,10 @@ describe('care log', () => {
   });
   it("today's checklist takes the latest status per item, sorted by time", () => {
     const today = routineToday(routine, [row({ value: 'snoozed', createdAt: '2026-11-29 02:40:00' }), row({})], '2026-11-29');
-    expect(today.map((t) => [t.name, t.status])).toEqual([['BP tablet', 'taken'], ['Lunch', null]]);
+    expect(today.map((t) => [t.name, t.status])).toEqual([
+      ['BP tablet', 'taken'],
+      ['Lunch', null],
+    ]);
   });
   it('ignores other days', () => {
     expect(routineToday(routine, [row({ localDate: '2026-11-28' })], '2026-11-29')[0].status).toBeNull();
@@ -34,11 +44,17 @@ describe('care log', () => {
       row({ kind: 'pain', item: 'head', value: '4', createdAt: '2026-11-29 01:00:00' }),
       row({ kind: 'pain', item: 'chest', value: '-', createdAt: '2026-11-29 05:00:00' }),
     ]);
-    expect(p.map((x) => [x.area, x.level])).toEqual([['chest', null], ['head', 4]]);
+    expect(p.map((x) => [x.area, x.level])).toEqual([
+      ['chest', null],
+      ['head', 4],
+    ]);
   });
   it('daily summary states facts only', () => {
     const text = dailySummary({
-      name: 'Murugan', date: '2026-11-29', clarity: 0.5, attempts: 8,
+      name: 'Murugan',
+      date: '2026-11-29',
+      clarity: 0.5,
+      attempts: 8,
       routine: routineToday(routine, [row({})], '2026-11-29'),
       pain: recentPain([row({ kind: 'pain', item: 'back', value: '6' })]),
     });
@@ -50,9 +66,25 @@ describe('care log', () => {
 
 describe('speaker backup', () => {
   const good = {
-    format: BACKUP_FORMAT, version: 1, exportedAt: '2026-11-29T00:00:00Z',
-    profile: { name: 'Murugan', family: [], languages: ['ta', 'en'], replyLang: 'ta', routine: [{ type: 'meal', time: '13:00', label: 'Lunch' }] },
-    phrases: [{ meaningEn: 'I want water', textNative: 'தண்ணி வேணும்', lang: 'ta', icon: '💧', variants: [{ heardText: 'thanni', confirmedCount: 3 }] }],
+    format: BACKUP_FORMAT,
+    version: 1,
+    exportedAt: '2026-11-29T00:00:00Z',
+    profile: {
+      name: 'Murugan',
+      family: [],
+      languages: ['ta', 'en'],
+      replyLang: 'ta',
+      routine: [{ type: 'meal', time: '13:00', label: 'Lunch' }],
+    },
+    phrases: [
+      {
+        meaningEn: 'I want water',
+        textNative: 'தண்ணி வேணும்',
+        lang: 'ta',
+        icon: '💧',
+        variants: [{ heardText: 'thanni', confirmedCount: 3 }],
+      },
+    ],
   };
   it('accepts a valid backup and fills defaults', () => {
     const r = parseBackup(good);

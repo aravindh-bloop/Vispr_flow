@@ -16,7 +16,9 @@ describe('setup speech parser', () => {
   });
 
   it('handles lowercase Whisper output, am/pm, minutes and "is"', () => {
-    const d = parseProfileSpeech('her name is meena. her daughter is priya. she speaks hindi. dinner at 8:30, insulin at 9 pm, breakfast 7 am');
+    const d = parseProfileSpeech(
+      'her name is meena. her daughter is priya. she speaks hindi. dinner at 8:30, insulin at 9 pm, breakfast 7 am',
+    );
     expect(d.name).toBe('Meena');
     expect(d.family).toEqual([{ name: 'Priya', relation: 'daughter' }]);
     expect(d.languages).toEqual(['hi']);

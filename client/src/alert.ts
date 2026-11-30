@@ -27,7 +27,11 @@ export function whatsappLink(phoneE164: string | null, text: string): string {
 }
 
 export function alertMessage(a: {
-  speakerName: string; phraseText: string; meaningEn?: string | null; location?: Location | null; time: string;
+  speakerName: string;
+  phraseText: string;
+  meaningEn?: string | null;
+  location?: Location | null;
+  time: string;
   /** Triage paragraph(s) the speaker confirmed; replaces the one-line "They said …". */
   summary?: string | null;
 }): string {

@@ -20,20 +20,45 @@ type Draft = { meaningEn: string; ta: string; hi: string; icon: string };
 const EMPTY: Draft = { meaningEn: '', ta: '', hi: '', icon: '💬' };
 const PLACEHOLDER = { ta: 'e.g. வணக்கம்', hi: 'e.g. नमस्ते' } as const;
 
-function PhraseForm({ value, onChange, nativeLang, aiTranslate }: { value: Draft; onChange: (d: Draft) => void; nativeLang: Lang; aiTranslate: boolean }) {
+function PhraseForm({
+  value,
+  onChange,
+  nativeLang,
+  aiTranslate,
+}: {
+  value: Draft;
+  onChange: (d: Draft) => void;
+  nativeLang: Lang;
+  aiTranslate: boolean;
+}) {
   // The speaker's own language first: that's the text the decoder matches their speech against.
   const order: ('ta' | 'hi')[] = nativeLang === 'hi' ? ['hi', 'ta'] : ['ta', 'hi'];
   return (
     <div className="flex flex-col gap-3">
-      <label className="text-[22px]" htmlFor="pf-en">Meaning in English</label>
-      <input id="pf-en" className={input} value={value.meaningEn} placeholder="e.g. Hello" onChange={(e) => onChange({ ...value, meaningEn: e.target.value })} />
+      <label className="text-[22px]" htmlFor="pf-en">
+        Meaning in English
+      </label>
+      <input
+        id="pf-en"
+        className={input}
+        value={value.meaningEn}
+        placeholder="e.g. Hello"
+        onChange={(e) => onChange({ ...value, meaningEn: e.target.value })}
+      />
       {order.map((l) => (
         <div key={l} className="flex flex-col gap-2">
           <label className="text-[22px]" htmlFor={`pf-${l}`}>
             In {LANG_NAMES[l]}
             {l === nativeLang ? ' (how they say it)' : ''}
           </label>
-          <input id={`pf-${l}`} lang={l} className={input} value={value[l]} placeholder={PLACEHOLDER[l]} onChange={(e) => onChange({ ...value, [l]: e.target.value })} />
+          <input
+            id={`pf-${l}`}
+            lang={l}
+            className={input}
+            value={value[l]}
+            placeholder={PLACEHOLDER[l]}
+            onChange={(e) => onChange({ ...value, [l]: e.target.value })}
+          />
         </div>
       ))}
       <p className="text-[20px] opacity-75">
@@ -114,7 +139,12 @@ export default function Phrases() {
   const add = () =>
     adding?.meaningEn.trim() &&
     run(async () => {
-      const r = await api.addPhrase({ profileId: profile.id, meaningEn: adding.meaningEn.trim(), texts: { ta: adding.ta, hi: adding.hi }, icon: adding.icon });
+      const r = await api.addPhrase({
+        profileId: profile.id,
+        meaningEn: adding.meaningEn.trim(),
+        texts: { ta: adding.ta, hi: adding.hi },
+        icon: adding.icon,
+      });
       translatedNotice(r.translated);
       setAdding(null);
     });
@@ -122,7 +152,11 @@ export default function Phrases() {
   const save = () =>
     editing?.draft.meaningEn.trim() &&
     run(async () => {
-      const r = await api.updatePhrase(editing.id, { meaningEn: editing.draft.meaningEn.trim(), texts: { ta: editing.draft.ta, hi: editing.draft.hi }, icon: editing.draft.icon });
+      const r = await api.updatePhrase(editing.id, {
+        meaningEn: editing.draft.meaningEn.trim(),
+        texts: { ta: editing.draft.ta, hi: editing.draft.hi },
+        icon: editing.draft.icon,
+      });
       translatedNotice(r.translated);
       setEditing(null);
     });
@@ -160,8 +194,12 @@ export default function Phrases() {
             <h2 className="text-[28px] font-bold">New phrase</h2>
             <PhraseForm value={adding} onChange={setAdding} nativeLang={nativeLang} aiTranslate={aiTranslate} />
             <div className="grid grid-cols-2 gap-3">
-              <BigButton variant="secondary" onClick={() => setAdding(null)}>Cancel</BigButton>
-              <BigButton disabled={!adding.meaningEn.trim()} onClick={() => void add()}>✓ Add</BigButton>
+              <BigButton variant="secondary" onClick={() => setAdding(null)}>
+                Cancel
+              </BigButton>
+              <BigButton disabled={!adding.meaningEn.trim()} onClick={() => void add()}>
+                ✓ Add
+              </BigButton>
             </div>
           </section>
         ) : (
@@ -174,10 +212,19 @@ export default function Phrases() {
           if (editing?.id === p.id) {
             return (
               <section key={p.id} className="flex flex-col gap-3 rounded-3xl border-4 border-accent bg-panel p-5">
-                <PhraseForm value={editing.draft} onChange={(d) => setEditing({ id: p.id, draft: d })} nativeLang={nativeLang} aiTranslate={aiTranslate} />
+                <PhraseForm
+                  value={editing.draft}
+                  onChange={(d) => setEditing({ id: p.id, draft: d })}
+                  nativeLang={nativeLang}
+                  aiTranslate={aiTranslate}
+                />
                 <div className="grid grid-cols-2 gap-3">
-                  <BigButton variant="secondary" onClick={() => setEditing(null)}>Cancel</BigButton>
-                  <BigButton disabled={!editing.draft.meaningEn.trim()} onClick={() => void save()}>✓ Save</BigButton>
+                  <BigButton variant="secondary" onClick={() => setEditing(null)}>
+                    Cancel
+                  </BigButton>
+                  <BigButton disabled={!editing.draft.meaningEn.trim()} onClick={() => void save()}>
+                    ✓ Save
+                  </BigButton>
                 </div>
               </section>
             );
@@ -185,9 +232,13 @@ export default function Phrases() {
           return (
             <section key={p.id} className={`flex flex-col gap-3 rounded-3xl bg-panel p-5 ${p.isEmergency ? 'border-2 border-danger' : ''}`}>
               <div className="flex items-start gap-3">
-                <span aria-hidden className="text-[44px]">{p.icon ?? '💬'}</span>
+                <span aria-hidden className="text-[44px]">
+                  {p.icon ?? '💬'}
+                </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[30px] font-bold leading-tight" lang={replyLang}>{main}</p>
+                  <p className="text-[30px] font-bold leading-tight" lang={replyLang}>
+                    {main}
+                  </p>
                   {main !== p.meaningEn && <p className="text-[22px] opacity-80">{p.meaningEn}</p>}
                   <p className="text-[20px] opacity-60">
                     used {p.useCount}× · {p.learnedVariants} learned form{p.learnedVariants === 1 ? '' : 's'}
@@ -197,13 +248,23 @@ export default function Phrases() {
               </div>
               {heard[p.id] && <p className="text-[22px]">{heard[p.id]}</p>}
               <div className="grid grid-cols-2 gap-2">
-                <BigButton variant={isTeaching ? 'danger' : 'secondary'} className="col-span-2 px-3 text-[24px]" disabled={rec.state === 'processing'} onClick={() => teach(p.id)}>
+                <BigButton
+                  variant={isTeaching ? 'danger' : 'secondary'}
+                  className="col-span-2 px-3 text-[24px]"
+                  disabled={rec.state === 'processing'}
+                  onClick={() => teach(p.id)}
+                >
                   {isTeaching ? '⏹ Done' : '🎤 Teach: record how they say it'}
                 </BigButton>
                 <BigButton
                   variant="secondary"
                   className="px-3 text-[24px]"
-                  onClick={() => setEditing({ id: p.id, draft: { meaningEn: p.meaningEn, ta: p.texts.ta ?? '', hi: p.texts.hi ?? '', icon: p.icon ?? '💬' } })}
+                  onClick={() =>
+                    setEditing({
+                      id: p.id,
+                      draft: { meaningEn: p.meaningEn, ta: p.texts.ta ?? '', hi: p.texts.hi ?? '', icon: p.icon ?? '💬' },
+                    })
+                  }
                 >
                   ✏️ Edit
                 </BigButton>

@@ -105,7 +105,14 @@ describe('phonetic decoder', () => {
 
   it('listener question boosts yes/no answers', () => {
     const s = freshSpeaker();
-    const base = decode({ heardText: 'aama', phrases: s.repo.listPhrases(s.profileId), ctx: { localMinutes: AFTERNOON, routine: [] }, profileId: s.profileId, arms: s.arms, rng: s.rng });
+    const base = decode({
+      heardText: 'aama',
+      phrases: s.repo.listPhrases(s.profileId),
+      ctx: { localMinutes: AFTERNOON, routine: [] },
+      profileId: s.profileId,
+      arms: s.arms,
+      rng: s.rng,
+    });
     const asked = decode({
       heardText: 'aama',
       phrases: s.repo.listPhrases(s.profileId),
@@ -127,14 +134,29 @@ describe('phonetic decoder', () => {
         ...p,
         id: 10_000 + i,
         textNative: `${p.textNative} ${i}`,
-        variants: [0, 1, 2].map((k) => ({ ...p.variants[0], id: i * 10 + k, phraseId: 10_000 + i, heardText: `v${k}`, phonetic: toPhonetic(`${p.meaningEn} ${k} ${i}`), source: 'seed', confirmedCount: 2, rejectedCount: 0 })),
+        variants: [0, 1, 2].map((k) => ({
+          ...p.variants[0],
+          id: i * 10 + k,
+          phraseId: 10_000 + i,
+          heardText: `v${k}`,
+          phonetic: toPhonetic(`${p.meaningEn} ${k} ${i}`),
+          source: 'seed',
+          confirmedCount: 2,
+          rejectedCount: 0,
+        })),
       };
     });
-    const args = { heardText: 'tha nni venu please', phrases, ctx: { localMinutes: AFTERNOON, routine: [] }, profileId: s.profileId, arms: s.arms, rng: s.rng };
+    const args = {
+      heardText: 'tha nni venu please',
+      phrases,
+      ctx: { localMinutes: AFTERNOON, routine: [] },
+      profileId: s.profileId,
+      arms: s.arms,
+      rng: s.rng,
+    };
     decode(args); // warm the form cache, as in a running server
     const t0 = performance.now();
     decode(args);
     expect(performance.now() - t0).toBeLessThan(50);
   });
 });
-

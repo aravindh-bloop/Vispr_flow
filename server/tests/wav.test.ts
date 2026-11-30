@@ -62,12 +62,26 @@ describe('parseWav validation', () => {
     const buf = new ArrayBuffer(12 + 24 + 12 + 8 + frames * 4);
     const v = new DataView(buf);
     const w = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-    w(0, 'RIFF'); v.setUint32(4, buf.byteLength - 8, true); w(8, 'WAVE');
-    w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
-    v.setUint32(24, 16_000, true); v.setUint32(28, 64_000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true);
-    w(36, 'LIST'); v.setUint32(40, 4, true); w(44, 'INFO');
-    w(48, 'data'); v.setUint32(52, frames * 4, true);
-    for (let i = 0; i < frames; i++) { v.setInt16(56 + i * 4, 16384, true); v.setInt16(58 + i * 4, -16384, true); }
+    w(0, 'RIFF');
+    v.setUint32(4, buf.byteLength - 8, true);
+    w(8, 'WAVE');
+    w(12, 'fmt ');
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, 2, true);
+    v.setUint32(24, 16_000, true);
+    v.setUint32(28, 64_000, true);
+    v.setUint16(32, 4, true);
+    v.setUint16(34, 16, true);
+    w(36, 'LIST');
+    v.setUint32(40, 4, true);
+    w(44, 'INFO');
+    w(48, 'data');
+    v.setUint32(52, frames * 4, true);
+    for (let i = 0; i < frames; i++) {
+      v.setInt16(56 + i * 4, 16384, true);
+      v.setInt16(58 + i * 4, -16384, true);
+    }
 
     const wav = parseWav(buf);
     expect(wav.channels).toBe(2);

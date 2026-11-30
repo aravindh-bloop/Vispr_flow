@@ -1,6 +1,7 @@
 /** Seedable RNG + Gamma/Beta samplers (Marsaglia–Tsang), so tests and simulations are reproducible. */
 export type Rng = () => number;
 
+/** mulberry32: a tiny seedable PRNG returning floats in [0,1). */
 export function mulberry32(seed: number): Rng {
   let a = seed >>> 0;
   return () => {

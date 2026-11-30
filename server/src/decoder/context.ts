@@ -25,6 +25,7 @@ export const PRIOR = {
 /** Routine type → phrase categories it makes more likely. */
 const ROUTINE_CATEGORIES: Record<string, string[]> = { meal: ['food'], medicine: ['medicine'] };
 
+/** "HH:MM" → minutes since midnight, or undefined if not a valid clock time. */
 export function parseHHMM(t: string): number | undefined {
   const m = /^(\d{1,2}):(\d{2})/.exec(t.trim());
   if (!m) return undefined;
@@ -33,6 +34,7 @@ export function parseHHMM(t: string): number | undefined {
   return h < 24 && min < 60 ? h * 60 + min : undefined;
 }
 
+/** Distance between two clock times in minutes, across midnight (0–720). */
 export function minutesApart(a: number, b: number): number {
   const d = Math.abs(a - b) % 1440;
   return Math.min(d, 1440 - d);
@@ -59,7 +61,9 @@ export function isQuestion(text?: string): boolean {
 }
 
 function tokens(text: string): string[] {
-  return toPhonetic(text).split(' ').filter((w) => w.length >= 3);
+  return toPhonetic(text)
+    .split(' ')
+    .filter((w) => w.length >= 3);
 }
 
 /** Does the listener's question share a word with this phrase ("pain?" → "I am in pain")? */
@@ -93,8 +97,9 @@ export function contextPrior(phrase: PhraseRecord, ctx: DecodeContext): Prior {
     reasons.push(`used ${phrase.useCount}× ×${f.toFixed(2)}`);
   }
 
-  if (isQuestion(ctx.lastListenerText)) {
-    if (phrase.category === 'answer' || relatedToQuestion(ctx.lastListenerText!, phrase)) {
+  const question = ctx.lastListenerText;
+  if (question && isQuestion(question)) {
+    if (phrase.category === 'answer' || relatedToQuestion(question, phrase)) {
       m *= PRIOR.QUESTION_BOOST;
       reasons.push(`answers the question ×${PRIOR.QUESTION_BOOST}`);
     }

@@ -53,7 +53,8 @@ understandRouter.post('/understand', limits.understand, audioUpload, async (req,
   if (!profileId) return res.status(400).json({ ok: false, error: 'no_profile' });
   const { sessionId, spokenLang, replyLang } = b;
   const typed = b.text;
-  if (!req.file && typed === undefined) return res.status(400).json({ ok: false, error: 'missing_audio_or_text', detail: 'send "audio" (WAV) or "text"' });
+  if (!req.file && typed === undefined)
+    return res.status(400).json({ ok: false, error: 'missing_audio_or_text', detail: 'send "audio" (WAV) or "text"' });
 
   try {
     let heardText = typed ?? '';
@@ -62,19 +63,32 @@ understandRouter.post('/understand', limits.understand, audioUpload, async (req,
     let sttMs = 0;
     // spokenLang: the language the speaker is talking in (app toggle); also what Whisper decodes in.
     if (req.file) {
-      const stt = await transcribe(new Uint8Array(req.file.buffer), buildSttContext(profileId, sessionId, spokenLang ? [spokenLang] : undefined));
+      const stt = await transcribe(
+        new Uint8Array(req.file.buffer),
+        buildSttContext(profileId, sessionId, spokenLang ? [spokenLang] : undefined),
+      );
       heardText = stt.text;
       sttEngine = stt.engine;
       sttMs = stt.ms;
     }
     const llm = engines.decoder === 'hybrid' ? llmDecode : null;
-    const r = await understand({ repo, arms, llm, repairer: llm ? llmRepair : null }, { profileId, heardText, sessionId, localMinutes: localMinutes(b.localTime), sttEngine, replyLang, spokenLang });
+    const r = await understand(
+      { repo, arms, llm, repairer: llm ? llmRepair : null },
+      { profileId, heardText, sessionId, localMinutes: localMinutes(b.localTime), sttEngine, replyLang, spokenLang },
+    );
     metrics.stageSeconds.observe({ stage: 'decode', engine: r.decoderEngine }, r.decodeMs / 1000);
     if (b.recordMs !== undefined) metrics.stageSeconds.observe({ stage: 'record', engine: 'browser' }, b.recordMs / 1000);
     log.info('understand', {
       recordMs: b.recordMs,
-      utteranceId: r.utteranceId, sttEngine, sttMs, decoder: r.decoderEngine, decodeMs: r.decodeMs,
-      route: r.route, top: r.candidates[0]?.meaningEn, confidence: r.candidates[0]?.confidence, emergency: r.emergency,
+      utteranceId: r.utteranceId,
+      sttEngine,
+      sttMs,
+      decoder: r.decoderEngine,
+      decodeMs: r.decodeMs,
+      route: r.route,
+      top: r.candidates[0]?.meaningEn,
+      confidence: r.candidates[0]?.confidence,
+      emergency: r.emergency,
       contextKey: r.bandit?.contextKey,
     });
     res.json({ ok: true, ...r, sttEngine, sttMs });

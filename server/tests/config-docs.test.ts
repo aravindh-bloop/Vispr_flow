@@ -8,7 +8,7 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
 
 function varsReadByCode(): string[] {
   const names = new Set<string>();
-  for (const m of read('server/src/config.ts').matchAll(/read\('([A-Z0-9_]+)'/g)) names.add(m[1]);
+  for (const m of read('server/src/config.ts').matchAll(/read\(\s*'([A-Z0-9_]+)'/g)) names.add(m[1]);
   for (const f of fs.readdirSync(path.join(root, 'server/scripts'))) {
     for (const m of read(`server/scripts/${f}`).matchAll(/process\.env\.([A-Z0-9_]+)/g)) names.add(m[1]);
   }
@@ -41,8 +41,15 @@ describe('config validation', () => {
   });
   it('invalid values are reported and replaced by defaults; placeholders are unset; nothing throws', async () => {
     Object.assign(process.env, {
-      PORT: 'abc', WISPR_TIMEOUT_MS: '5', LLM_PROVIDER: 'claude', APP_TIMEZONE: 'Mars/Base', WISPR_API_URL: 'ftp://x',
-      GEMINI_API_KEY: 'your_gemini_key', SARVAM_API_KEY: 'changeme', ADMIN_TOKEN: 'short', ENGINE_PING: 'maybe',
+      PORT: 'abc',
+      WISPR_TIMEOUT_MS: '5',
+      LLM_PROVIDER: 'claude',
+      APP_TIMEZONE: 'Mars/Base',
+      WISPR_API_URL: 'ftp://x',
+      GEMINI_API_KEY: 'your_gemini_key',
+      SARVAM_API_KEY: 'changeme',
+      ADMIN_TOKEN: 'short',
+      ENGINE_PING: 'maybe',
     });
     vi.resetModules();
     const { config, configWarnings, configSummary } = await import('../src/config');

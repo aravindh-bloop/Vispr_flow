@@ -1,7 +1,6 @@
 import { config } from '../config.js';
 import { SttError, type SttContext, type SttResult } from './types.js';
 
-
 type WisprResponse = { text?: string; detected_language?: string; total_time?: number; detail?: string };
 
 /** Request body per https://api-docs.wisprflow.ai/request_schema */
@@ -49,10 +48,17 @@ async function attempt(body: string): Promise<{ text: string }> {
   } catch {
     json = null;
   }
-  if (res.status === 401 || res.status === 403) throw new SttError(`Wispr Flow rejected the API key (HTTP ${res.status})`, 'wispr-flow', 'auth');
+  if (res.status === 401 || res.status === 403)
+    throw new SttError(`Wispr Flow rejected the API key (HTTP ${res.status})`, 'wispr-flow', 'auth');
   if (res.status === 429) throw new SttError('Wispr Flow rate limit reached (HTTP 429)', 'wispr-flow', 'rate_limited');
-  if (!res.ok) throw new SttError(`Wispr Flow error (HTTP ${res.status})${json?.detail ? `: ${json.detail}` : ''}`, 'wispr-flow', res.status >= 500 ? 'upstream' : 'bad_audio');
-  if (!json || typeof json.text !== 'string') throw new SttError('Wispr Flow returned an unexpected response (no "text")', 'wispr-flow', 'malformed');
+  if (!res.ok)
+    throw new SttError(
+      `Wispr Flow error (HTTP ${res.status})${json?.detail ? `: ${json.detail}` : ''}`,
+      'wispr-flow',
+      res.status >= 500 ? 'upstream' : 'bad_audio',
+    );
+  if (!json || typeof json.text !== 'string')
+    throw new SttError('Wispr Flow returned an unexpected response (no "text")', 'wispr-flow', 'malformed');
   return { text: json.text };
 }
 

@@ -21,7 +21,6 @@ export default function Tiles() {
   const [showAll, setShowAll] = useState(false);
   const resting = (navState as { rest?: boolean } | null)?.rest === true;
 
-
   if (!profile) return null;
 
   const pick = (p: Phrase) => {
@@ -42,15 +41,28 @@ export default function Tiles() {
     const text = typed.trim();
     const l = scriptLang(text);
     if (!text) return;
-    await api.addPhrase({ profileId: profile.id, meaningEn: text, texts: l === 'en' ? {} : { [l]: text }, icon: '💬' }).catch(() => undefined);
+    await api
+      .addPhrase({ profileId: profile.id, meaningEn: text, texts: l === 'en' ? {} : { [l]: text }, icon: '💬' })
+      .catch(() => undefined);
     setSavedTyped(true);
     refreshPhrases();
   };
   const CATEGORY: Record<string, string> = {
-    food: '🍚 Food & drink', medicine: '💊 Medicine', care: '🛁 Care', body: '🤕 Body', rest: '😴 Rest', social: '👪 People',
-    answer: '✅ Answers', comfort: '🌡️ Comfort', emergency: '🆘 Emergency', custom: '💬 Your phrases',
+    food: '🍚 Food & drink',
+    medicine: '💊 Medicine',
+    care: '🛁 Care',
+    body: '🤕 Body',
+    rest: '😴 Rest',
+    social: '👪 People',
+    answer: '✅ Answers',
+    comfort: '🌡️ Comfort',
+    emergency: '🆘 Emergency',
+    custom: '💬 Your phrases',
   };
-  const groups = [...new Set(phrases.map((p) => p.category ?? 'custom'))].map((c) => ({ c, items: phrases.filter((p) => (p.category ?? 'custom') === c) }));
+  const groups = [...new Set(phrases.map((p) => p.category ?? 'custom'))].map((c) => ({
+    c,
+    items: phrases.filter((p) => (p.category ?? 'custom') === c),
+  }));
 
   return (
     <div className="flex min-h-full flex-col">
@@ -64,7 +76,9 @@ export default function Tiles() {
         )}
         {said && (
           <div className="rounded-3xl bg-accent p-4 text-center text-on-bright" aria-live="polite">
-            <span className="text-[48px]" aria-hidden>{said.icon}</span>
+            <span className="text-[48px]" aria-hidden>
+              {said.icon}
+            </span>
             <p className="text-[36px] font-extrabold leading-tight">{phraseText(said, replyLang)}</p>
           </div>
         )}
@@ -79,14 +93,21 @@ export default function Tiles() {
           <BigButton variant="secondary" className="px-2 text-[24px]" onClick={() => go('pain')}>
             🤕 <Bilingual k="pain" lang={uiLang} />
           </BigButton>
-          <BigButton variant={typing ? 'primary' : 'secondary'} className="px-2 text-[24px]" onClick={() => setTyping((v) => !v)} aria-expanded={typing}>
+          <BigButton
+            variant={typing ? 'primary' : 'secondary'}
+            className="px-2 text-[24px]"
+            onClick={() => setTyping((v) => !v)}
+            aria-expanded={typing}
+          >
             ⌨️ <Bilingual k="typeToSpeak" lang={uiLang} />
           </BigButton>
         </div>
 
         {typing && (
           <section className="flex animate-enter flex-col gap-3 rounded-3xl bg-panel p-4">
-            <label htmlFor="type-say" className="text-[22px] opacity-80">Type in any language — it is read out as written.</label>
+            <label htmlFor="type-say" className="text-[22px] opacity-80">
+              Type in any language — it is read out as written.
+            </label>
             <textarea
               id="type-say"
               rows={2}
@@ -95,8 +116,15 @@ export default function Tiles() {
               className="rounded-2xl border-2 border-paper/30 bg-white p-4 text-[28px] text-on-bright"
             />
             <div className="grid grid-cols-2 gap-3 [&>button]:min-w-0">
-              <BigButton className="px-2 text-[26px]" disabled={!typed.trim()} onClick={sayTyped}>🔊 Say it</BigButton>
-              <BigButton variant="secondary" className="px-2 text-[22px]" disabled={!typed.trim() || savedTyped} onClick={() => void saveTyped()}>
+              <BigButton className="px-2 text-[26px]" disabled={!typed.trim()} onClick={sayTyped}>
+                🔊 Say it
+              </BigButton>
+              <BigButton
+                variant="secondary"
+                className="px-2 text-[22px]"
+                disabled={!typed.trim() || savedTyped}
+                onClick={() => void saveTyped()}
+              >
                 {savedTyped ? '✓ Saved' : '➕ Save as phrase'}
               </BigButton>
             </div>

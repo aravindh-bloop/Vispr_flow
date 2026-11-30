@@ -21,16 +21,24 @@ export function routineName(r: RoutineEntry): string {
 /** Latest status per routine item on one day (snoozed counts as still open). */
 export function routineToday(routine: RoutineEntry[], rows: CareRow[], date: string) {
   const latest = new Map<string, CareRow>();
-  for (const r of rows) if (r.kind === 'routine' && r.localDate === date) {
-    const prev = latest.get(r.item);
-    if (!prev || prev.createdAt <= r.createdAt) latest.set(r.item, r);
-  }
+  for (const r of rows)
+    if (r.kind === 'routine' && r.localDate === date) {
+      const prev = latest.get(r.item);
+      if (!prev || prev.createdAt <= r.createdAt) latest.set(r.item, r);
+    }
   return [...routine]
     .sort((a, b) => a.time.localeCompare(b.time))
     .map((r) => {
       const key = routineKey(r);
       const row = latest.get(key);
-      return { key, type: r.type, name: routineName(r), time: r.time, status: (row?.value as RoutineValue | undefined) ?? null, at: row?.createdAt ?? null };
+      return {
+        key,
+        type: r.type,
+        name: routineName(r),
+        time: r.time,
+        status: (row?.value as RoutineValue | undefined) ?? null,
+        at: row?.createdAt ?? null,
+      };
     });
 }
 
@@ -68,10 +76,15 @@ export function dailySummary(args: {
   pain: ReturnType<typeof recentPain>;
 }): string {
   const lines = [`Vispr Flow · ${args.name} · ${args.date}`];
-  lines.push(args.attempts ? `Understood on the first try: ${Math.round((args.clarity ?? 0) * 100)}% of ${args.attempts} spoken attempts` : 'No spoken attempts today');
+  lines.push(
+    args.attempts
+      ? `Understood on the first try: ${Math.round((args.clarity ?? 0) * 100)}% of ${args.attempts} spoken attempts`
+      : 'No spoken attempts today',
+  );
   const meds = args.routine.filter((r) => r.type === 'medicine');
   if (meds.length) lines.push(`Medicines: ${meds.map((m) => `${m.name} ${m.time} — ${m.status ?? 'not marked'}`).join('; ')}`);
   const todayPain = args.pain.filter((p) => p.date === args.date);
-  if (todayPain.length) lines.push(`Pain reported: ${todayPain.map((p) => `${p.area}${p.level !== null ? ` ${p.level}/10` : ''} `).join('; ')}`);
+  if (todayPain.length)
+    lines.push(`Pain reported: ${todayPain.map((p) => `${p.area}${p.level !== null ? ` ${p.level}/10` : ''} `).join('; ')}`);
   return lines.map((l) => l.trim()).join('\n');
 }

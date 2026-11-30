@@ -83,7 +83,12 @@ export default function Conversation() {
       try {
         const stt = await api.transcribe({ audio: r.wav, recordMs: r.durationMs, profileId: profile.id, sessionId, lang: [uiLang] });
         const res = await api.understandText({
-          text: stt.rawText ?? stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang: theirLang, spokenLang: uiLang,
+          text: stt.rawText ?? stt.text,
+          profileId: profile.id,
+          sessionId,
+          sttEngine: stt.engine,
+          replyLang: theirLang,
+          spokenLang: uiLang,
         });
         if (res.emergency) {
           go('triage', { res });
@@ -97,7 +102,9 @@ export default function Conversation() {
         }
         setTurns((x) => [...x, { key: `m${Date.now()}`, who: 'me', text, heard: stt.text !== text ? stt.text : undefined }]);
         void api.turn({ sessionId, profileId: profile.id, role: 'speaker', text }).catch(() => undefined);
-        void api.feedback({ utteranceId: res.utteranceId, phraseId: res.candidates[0]?.phraseId ?? null, outcome: 'spoken_auto' }).catch(() => undefined);
+        void api
+          .feedback({ utteranceId: res.utteranceId, phraseId: res.candidates[0]?.phraseId ?? null, outcome: 'spoken_auto' })
+          .catch(() => undefined);
         await speak(text, res.candidates[0]?.asHeard ? uiLang : theirLang, { volume: 1 });
       } catch {
         setNote(t('serverDown', uiLang)[0] ?? t('serverDown', uiLang)[1]);
@@ -110,6 +117,7 @@ export default function Conversation() {
   if (!profile) return null;
 
   const replying = reply.state === 'recording' || reply.state === 'armed';
+  const micError = listen.error ?? reply.error;
   const onReply = () => {
     buzz();
     if (replying) {
@@ -165,7 +173,9 @@ export default function Conversation() {
               className="min-h-12 rounded-xl border-2 border-paper/30 bg-panel px-2 text-[18px] font-bold text-paper"
             >
               {(['ta', 'en', 'hi'] as Lang[]).map((l) => (
-                <option key={l} value={l}>{LANG_NAMES[l]}</option>
+                <option key={l} value={l}>
+                  {LANG_NAMES[l]}
+                </option>
               ))}
             </select>
           </label>
@@ -179,7 +189,7 @@ export default function Conversation() {
             {!translationAvailable && theirLang !== uiLang ? ` Their words are shown as heard (an AI key adds translation).` : ''}
           </p>
         )}
-        {(listen.error || reply.error) && <MicHelp error={(listen.error ?? reply.error)!} lang={uiLang} onRetry={onReply} onTiles={() => go('tiles')} />}
+        {micError && <MicHelp error={micError} lang={uiLang} onRetry={onReply} onTiles={() => go('tiles')} />}
         {turns.map((x) => (
           <div
             key={x.key}

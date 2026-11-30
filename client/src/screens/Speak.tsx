@@ -44,7 +44,10 @@ type View =
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 /** Which phrase a feedback is about; AI free-text sentences carry their text so the server can save them as a phrase. */
-function feedbackTarget(item: Candidate | Phrase, replyLang: Lang): { phraseId: number | null; freeText?: { en: string; native?: string } } {
+function feedbackTarget(
+  item: Candidate | Phrase,
+  replyLang: Lang,
+): { phraseId: number | null; freeText?: { en: string; native?: string } } {
   if (!('phraseId' in item)) return { phraseId: item.id };
   if (item.freeText) return { phraseId: null, freeText: { en: item.meaningEn, native: item.texts[replyLang] } };
   return { phraseId: item.phraseId };
@@ -89,7 +92,10 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
     (said: Said) => {
       failures.current = 0;
       fatigue.success();
-      if (profile && said.texts) setRecent(pushRecent(profile.id, { phraseId: said.phraseId ?? null, meaningEn: said.meaningEn, icon: said.icon, texts: said.texts }));
+      if (profile && said.texts)
+        setRecent(
+          pushRecent(profile.id, { phraseId: said.phraseId ?? null, meaningEn: said.meaningEn, icon: said.icon, texts: said.texts }),
+        );
       setCaregiverText('');
       setView({ k: 'done', said });
       refreshPhrases();
@@ -105,7 +111,8 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
       void speak(text, replyLang, { volume: ttsVolume });
       // Which card (1-based) was chosen — drives the clarity score. Tiles after a miss have no rank.
       const rank = res && 'phraseId' in item ? res.candidates.indexOf(item) + 1 || undefined : undefined;
-      if (res) void api.feedback({ utteranceId: res.utteranceId, outcome, rank, ...feedbackTarget(item, replyLang) }).catch(() => undefined);
+      if (res)
+        void api.feedback({ utteranceId: res.utteranceId, outcome, rank, ...feedbackTarget(item, replyLang) }).catch(() => undefined);
       const phraseId = 'phraseId' in item ? item.phraseId : item.id;
       finish({ text, icon: item.icon, meaningEn: item.meaningEn, learned: Boolean(res), phraseId, texts: item.texts });
     },
@@ -124,7 +131,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
       // Shown, never spoken: the app's voice is the speaker's voice, not a narrator.
       setView({ k: 'retry', res, serverDown });
     },
-    [uiLang, go, yesRec],
+    [go, yesRec],
   );
 
   const handle = useCallback(
@@ -132,7 +139,9 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
       // Pain / emergency words: a short spoken check-in first; the speaker decides whether it is an emergency.
       const emergencyPhrase = (res.route === 'speak' || res.route === 'say') && res.candidates[0]?.isEmergency;
       if (res.emergency || emergencyPhrase) {
-        void api.feedback({ utteranceId: res.utteranceId, phraseId: res.candidates[0]?.phraseId ?? null, outcome: 'emergency' }).catch(() => undefined);
+        void api
+          .feedback({ utteranceId: res.utteranceId, phraseId: res.candidates[0]?.phraseId ?? null, outcome: 'emergency' })
+          .catch(() => undefined);
         go('triage', { res });
         return;
       }
@@ -165,7 +174,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
       }
       toRetry(res);
     },
-    [go, replyLang, uiLang, toRetry],
+    [go, replyLang, uiLang, toRetry, ttsVolume],
   );
 
   // Main recorder → transcribe → understand.
@@ -180,12 +189,26 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
       try {
         // Always decode in the selected language: Whisper's detector misreads Indian-accented Tamil as English.
         // Detection is still reported (Tamil + English mixing, and the optional auto-switch).
-        const stt = await api.transcribe({ audio: r.wav, recordMs: r.durationMs, profileId: profile.id, sessionId, lang: [uiLang], detect: true });
+        const stt = await api.transcribe({
+          audio: r.wav,
+          recordMs: r.durationMs,
+          profileId: profile.id,
+          sessionId,
+          lang: [uiLang],
+          detect: true,
+        });
         const spoken = uiLang;
         if (stt.detected && !embedded && settings.autoLanguage) noteDetection(stt.detected);
         setView({ k: 'thinking', heard: stt.text });
         const raw = stt.rawText ?? stt.text;
-        const res = await api.understandText({ text: raw, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang, spokenLang: spoken });
+        const res = await api.understandText({
+          text: raw,
+          profileId: profile.id,
+          sessionId,
+          sttEngine: stt.engine,
+          replyLang,
+          spokenLang: spoken,
+        });
         // Show what was heard with English words in English ("தண்ணி வேணும் please"); decoding used the original.
         for (const c of res.candidates) if (c.repairedFrom === raw.trim()) c.repairedFrom = stt.text.trim();
         handle(res);
@@ -273,7 +296,14 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
   if (!profile) return null;
 
   const listening = rec.state === 'recording' || rec.state === 'armed';
-  const ringMode: RingMode = rec.state === 'armed' ? 'armed' : rec.state === 'recording' ? 'recording' : rec.state === 'processing' || view.k === 'thinking' ? 'busy' : 'ready';
+  const ringMode: RingMode =
+    rec.state === 'armed'
+      ? 'armed'
+      : rec.state === 'recording'
+        ? 'recording'
+        : rec.state === 'processing' || view.k === 'thinking'
+          ? 'busy'
+          : 'ready';
 
   const onMic = () => {
     if (rec.state === 'armed') {
@@ -296,19 +326,30 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
 
   const onConfirm = (v: Extract<View, { k: 'spoken' }>) => {
     clearConfirm();
-    void api.feedback({ utteranceId: v.res.utteranceId, outcome: 'confirmed', ...feedbackTarget(v.cand, replyLang) }).catch(() => undefined);
+    void api
+      .feedback({ utteranceId: v.res.utteranceId, outcome: 'confirmed', ...feedbackTarget(v.cand, replyLang) })
+      .catch(() => undefined);
     const prev = v.res.previous;
     if (prev && prev.route !== 'speak' && v.cand.confidence >= 0.8 && v.cand.confidence > prev.confidence) {
       setToast(`Understood faster than last time: ${pct(prev.confidence)} → ${pct(v.cand.confidence)}`);
     }
-    finish({ text: phraseText(v.cand, replyLang), icon: v.cand.icon, meaningEn: v.cand.meaningEn, learned: true, phraseId: v.cand.phraseId, texts: v.cand.texts });
+    finish({
+      text: phraseText(v.cand, replyLang),
+      icon: v.cand.icon,
+      meaningEn: v.cand.meaningEn,
+      learned: true,
+      phraseId: v.cand.phraseId,
+      texts: v.cand.texts,
+    });
   };
 
   const onWrong = (v: Extract<View, { k: 'spoken' }>) => {
     clearConfirm();
     stopSpeaking();
     // Rejecting the raw transcript says nothing about any phrase: log it as a retry.
-    void api.feedback({ utteranceId: v.res.utteranceId, phraseId: v.cand.phraseId, outcome: v.cand.asHeard ? 'retry' : 'rejected' }).catch(() => undefined);
+    void api
+      .feedback({ utteranceId: v.res.utteranceId, phraseId: v.cand.phraseId, outcome: v.cand.asHeard ? 'retry' : 'rejected' })
+      .catch(() => undefined);
     const rest = v.res.candidates.filter((c) => c !== v.cand);
     if (!rest.length) return toRetry(v.res);
     setHighlight(0);
@@ -324,7 +365,8 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
   const submitCaregiver = (res: UnderstandResponse | null) => {
     const text = caregiverText.trim();
     if (!text) return;
-    if (res) void api.feedback({ utteranceId: res.utteranceId, phraseId: null, outcome: 'picked', correctedText: text }).catch(() => undefined);
+    if (res)
+      void api.feedback({ utteranceId: res.utteranceId, phraseId: null, outcome: 'picked', correctedText: text }).catch(() => undefined);
     void speak(text, replyLang, { volume: ttsVolume });
     finish({ text, icon: '💬', meaningEn: text, learned: Boolean(res) });
   };
@@ -384,10 +426,16 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
             </div>
             {view.k === 'done' && (
               <div className="w-full animate-enter rounded-3xl bg-panel p-6 text-center">
-                <div className="text-[64px]" aria-hidden>{view.said.icon}</div>
+                <div className="text-[64px]" aria-hidden>
+                  {view.said.icon}
+                </div>
                 <p className="text-[40px] font-extrabold leading-tight">{view.said.text}</p>
                 {view.said.text !== view.said.meaningEn && <p className="text-[28px] opacity-80">{view.said.meaningEn}</p>}
-                {view.said.learned && <p className="mt-2 text-[28px] font-bold text-ok"><Bilingual k="learned" lang={uiLang} /></p>}
+                {view.said.learned && (
+                  <p className="mt-2 text-[28px] font-bold text-ok">
+                    <Bilingual k="learned" lang={uiLang} />
+                  </p>
+                )}
                 {!embedded && view.said.meaningEn === 'I am in pain' && (
                   <BigButton variant="secondary" className="mt-3 w-full text-[24px]" onClick={() => go('pain')}>
                     🤕 <Bilingual k="pain" lang={uiLang} /> →
@@ -401,8 +449,14 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
         {view.k === 'spoken' && (
           <div className="flex w-full animate-enter flex-col gap-5">
             <div className="rounded-3xl bg-panel p-6 text-center">
-              <div className="text-[72px]" aria-hidden>{view.cand.icon}</div>
-              {view.cand.asHeard && <p className="text-[22px] font-semibold opacity-75"><Bilingual k="saidAsHeard" lang={uiLang} /></p>}
+              <div className="text-[72px]" aria-hidden>
+                {view.cand.icon}
+              </div>
+              {view.cand.asHeard && (
+                <p className="text-[22px] font-semibold opacity-75">
+                  <Bilingual k="saidAsHeard" lang={uiLang} />
+                </p>
+              )}
               {view.cand.repairedFrom && (
                 <div className="mb-2 flex flex-col items-center gap-1 text-[22px]" aria-label={`Heard ${view.cand.repairedFrom}`}>
                   <p className="opacity-75 [overflow-wrap:break-word]">
@@ -414,10 +468,15 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
                   </p>
                 </div>
               )}
-              <p className="text-[40px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={view.cand.asHeard ? uiLang : replyLang}>
+              <p
+                className="text-[40px] font-extrabold leading-tight [overflow-wrap:break-word]"
+                lang={view.cand.asHeard ? uiLang : replyLang}
+              >
                 {view.cand.asHeard ? view.cand.text : phraseText(view.cand, replyLang)}
               </p>
-              {!view.cand.asHeard && !phraseText(view.cand, replyLang).startsWith(view.cand.meaningEn) && <p className="text-[28px] opacity-80">{view.cand.meaningEn}</p>}
+              {!view.cand.asHeard && !phraseText(view.cand, replyLang).startsWith(view.cand.meaningEn) && (
+                <p className="text-[28px] opacity-80">{view.cand.meaningEn}</p>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <BigButton className="min-h-28 bg-ok text-[36px]" onClick={() => onConfirm(view)}>
@@ -429,10 +488,21 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
             </div>
             {view.cand.asHeard && view.res.candidates.length > 1 && (
               <div className="flex flex-col gap-2">
-                <p className="text-center text-[24px] opacity-80"><Bilingual k="orDidYouMean" lang={uiLang} /></p>
+                <p className="text-center text-[24px] opacity-80">
+                  <Bilingual k="orDidYouMean" lang={uiLang} />
+                </p>
                 <div className="grid grid-cols-2 gap-3">
                   {view.res.candidates.slice(1).map((c, i) => (
-                    <CandidateCard key={c.phraseId ?? `alt-${i}`} item={c} lang={replyLang} compact onClick={() => { clearConfirm(); choose(c, view.res, 'picked'); }} />
+                    <CandidateCard
+                      key={c.phraseId ?? `alt-${i}`}
+                      item={c}
+                      lang={replyLang}
+                      compact
+                      onClick={() => {
+                        clearConfirm();
+                        choose(c, view.res, 'picked');
+                      }}
+                    />
                   ))}
                 </div>
               </div>
@@ -442,9 +512,17 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
 
         {view.k === 'pick' && (
           <div className="flex w-full animate-enter flex-col gap-4">
-            <p className="text-center text-[32px] font-bold"><Bilingual k="didYouMean" lang={uiLang} /></p>
+            <p className="text-center text-[32px] font-bold">
+              <Bilingual k="didYouMean" lang={uiLang} />
+            </p>
             {view.cards.map((c, i) => (
-              <CandidateCard key={c.phraseId ?? `free-${i}`} item={c} lang={replyLang} highlighted={i === highlight} onClick={() => choose(c, view.res, 'picked')} />
+              <CandidateCard
+                key={c.phraseId ?? `free-${i}`}
+                item={c}
+                lang={replyLang}
+                highlighted={i === highlight}
+                onClick={() => choose(c, view.res, 'picked')}
+              />
             ))}
             <p className="text-center text-[24px] opacity-75">
               <Bilingual k="sayYes" lang={uiLang} />
@@ -459,7 +537,12 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
         {view.k === 'retry' && (
           <div className="flex w-full animate-enter flex-col gap-4">
             <p className="text-center text-[30px] font-bold">
-              <Bilingual k={view.background ? 'background' : view.serverDown ? 'serverDown' : view.res?.heardText.trim() ? 'notKnownYet' : 'sayAgain'} lang={uiLang} />
+              <Bilingual
+                k={
+                  view.background ? 'background' : view.serverDown ? 'serverDown' : view.res?.heardText.trim() ? 'notKnownYet' : 'sayAgain'
+                }
+                lang={uiLang}
+              />
             </p>
             {view.res?.heardText.trim() && (
               <p className="text-center text-[22px] italic opacity-70 [overflow-wrap:break-word]">
@@ -471,7 +554,9 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
             </BigButton>
             {failures.current >= 2 && (
               <div className="flex flex-col gap-3 rounded-3xl border-4 border-accent p-4">
-                <label htmlFor="caregiver-text" className="text-[28px] font-bold"><Bilingual k="caregiverHelp" lang={uiLang} /></label>
+                <label htmlFor="caregiver-text" className="text-[28px] font-bold">
+                  <Bilingual k="caregiverHelp" lang={uiLang} />
+                </label>
                 <input
                   id="caregiver-text"
                   value={caregiverText}
@@ -501,14 +586,18 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
           </div>
         )}
 
-        {(view.k === 'spoken' || view.k === 'pick' || (view.k === 'retry' && view.res)) && (
-          <ReasoningPanel res={view.res!} lang={uiLang} open={settings.showReasoning} />
+        {(view.k === 'spoken' || view.k === 'pick' || view.k === 'retry') && view.res && (
+          <ReasoningPanel res={view.res} lang={uiLang} open={settings.showReasoning} />
         )}
 
         {settings.autoListen && !embedded && (view.k === 'idle' || view.k === 'listening') && (
           <div className="flex w-full items-center gap-3 rounded-2xl bg-listen px-4 py-2 text-on-bright" role="status">
-            <span aria-hidden className="text-[26px]">👂</span>
-            <span className="min-w-0 flex-1 text-[22px] font-bold leading-tight"><Bilingual k="autoListenOn" lang={uiLang} /></span>
+            <span aria-hidden className="text-[26px]">
+              👂
+            </span>
+            <span className="min-w-0 flex-1 text-[22px] font-bold leading-tight">
+              <Bilingual k="autoListenOn" lang={uiLang} />
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -526,15 +615,25 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
           <nav className="mt-auto flex w-full flex-col gap-3" aria-label="More">
             <div className="grid grid-cols-3 gap-2 [&>button]:min-w-0 [&>button]:px-2">
               <BigButton variant="secondary" className="@container flex-col text-[22px]" onClick={() => go('tiles')}>
-                <span aria-hidden className="block text-[30px]">🔲</span>
-                <span className="block text-[min(22px,15cqi)] leading-tight"><Bilingual k="tiles" lang={uiLang} /></span>
+                <span aria-hidden className="block text-[30px]">
+                  🔲
+                </span>
+                <span className="block text-[min(22px,15cqi)] leading-tight">
+                  <Bilingual k="tiles" lang={uiLang} />
+                </span>
               </BigButton>
               <BigButton variant="secondary" className="@container flex-col text-[22px]" onClick={() => go('conversation')}>
-                <span aria-hidden className="block text-[30px]">📞</span>
-                <span className="block text-[min(22px,15cqi)] leading-tight"><Bilingual k="conversation" lang={uiLang} /></span>
+                <span aria-hidden className="block text-[30px]">
+                  📞
+                </span>
+                <span className="block text-[min(22px,15cqi)] leading-tight">
+                  <Bilingual k="conversation" lang={uiLang} />
+                </span>
               </BigButton>
               <BigButton variant="danger" className="@container flex-col text-[22px]" onClick={() => go('emergency', { source: 'sos' })}>
-                <span aria-hidden className="block text-[30px]">🆘</span>
+                <span aria-hidden className="block text-[30px]">
+                  🆘
+                </span>
                 <span className="block text-[min(22px,15cqi)] leading-tight">SOS</span>
               </BigButton>
             </div>
@@ -552,7 +651,11 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
             <TrySaying />
           </nav>
         )}
-        {noVoice && view.k === 'idle' && !embedded && <p className="text-center text-[20px] opacity-70"><Bilingual k="noVoice" lang={uiLang} /></p>}
+        {noVoice && view.k === 'idle' && !embedded && (
+          <p className="text-center text-[20px] opacity-70">
+            <Bilingual k="noVoice" lang={uiLang} />
+          </p>
+        )}
       </main>
       <Toast text={toast} onDone={() => setToast(null)} />
     </div>

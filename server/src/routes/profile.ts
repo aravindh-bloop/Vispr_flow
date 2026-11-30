@@ -33,14 +33,32 @@ const ProfileBody = z.object({
   name: text(80).min(1, 'name is required'),
   languages: z.array(ProfileLang).max(6).optional(),
   replyLang: OptLang,
-  family: z.array(z.object({ name: text(60), relation: text(40).optional() })).max(20).optional(),
+  family: z
+    .array(z.object({ name: text(60), relation: text(40).optional() }))
+    .max(20)
+    .optional(),
   routine: z
-    .array(z.object({ type: z.enum(['meal', 'medicine']), time: z.string().regex(/^\d{2}:\d{2}$/), label: text(60).optional(), name: text(60).optional() }))
+    .array(
+      z.object({
+        type: z.enum(['meal', 'medicine']),
+        time: z.string().regex(/^\d{2}:\d{2}$/),
+        label: text(60).optional(),
+        name: text(60).optional(),
+      }),
+    )
     .max(20)
     .optional(),
   region: z.preprocess(blank, text(80).nullish()),
   caregiverName: z.preprocess(blank, text(60).nullish()),
-  caregiverPhone: z.preprocess(blank, z.string().trim().max(30).regex(/^[+\d\s()-]*$/, 'digits, spaces, +, -, ( ) only').nullish()),
+  caregiverPhone: z.preprocess(
+    blank,
+    z
+      .string()
+      .trim()
+      .max(30)
+      .regex(/^[+\d\s()-]*$/, 'digits, spaces, +, -, ( ) only')
+      .nullish(),
+  ),
 });
 type ProfileBodyT = z.infer<typeof ProfileBody>;
 
@@ -59,8 +77,16 @@ const RecordBody = z.object({ lang: OptLang });
 const YesNoBody = z.object({ profileId: OptId });
 
 type ProfileRow = {
-  id: number; name: string; family_json: string; languages_json: string; reply_lang: string; region: string | null;
-  routine_json: string; caregiver_name: string | null; caregiver_phone: string | null; created_at: string;
+  id: number;
+  name: string;
+  family_json: string;
+  languages_json: string;
+  reply_lang: string;
+  region: string | null;
+  routine_json: string;
+  caregiver_name: string | null;
+  caregiver_phone: string | null;
+  created_at: string;
 };
 
 function json<T>(s: string | null, fallback: T): T {
@@ -73,8 +99,16 @@ function json<T>(s: string | null, fallback: T): T {
 
 function toApi(r: ProfileRow) {
   return {
-    id: r.id, name: r.name, family: json(r.family_json, []), languages: json<string[]>(r.languages_json, ['en']), replyLang: r.reply_lang,
-    region: r.region, routine: json(r.routine_json, []), caregiverName: r.caregiver_name, caregiverPhone: r.caregiver_phone, createdAt: r.created_at,
+    id: r.id,
+    name: r.name,
+    family: json(r.family_json, []),
+    languages: json<string[]>(r.languages_json, ['en']),
+    replyLang: r.reply_lang,
+    region: r.region,
+    routine: json(r.routine_json, []),
+    caregiverName: r.caregiver_name,
+    caregiverPhone: r.caregiver_phone,
+    createdAt: r.created_at,
   };
 }
 
@@ -88,7 +122,11 @@ function toInput(b: ProfileBodyT): ProfileInput {
   const langs = b.languages?.length ? b.languages : ['en'];
   const replyLang = b.replyLang ?? langs.find((l) => l === 'ta' || l === 'hi' || l === 'en') ?? 'en';
   return {
-    name: b.name, family, languages: langs, replyLang, routine: b.routine ?? [],
+    name: b.name,
+    family,
+    languages: langs,
+    replyLang,
+    routine: b.routine ?? [],
     region: b.region ?? null,
     caregiverName: b.caregiverName || family[0]?.name || null,
     caregiverPhone: b.caregiverPhone || null,
@@ -130,7 +168,17 @@ profileRouter.post('/profile', limits.setup, (req, res) => {
     db.prepare(
       `UPDATE profiles SET name = ?, family_json = ?, languages_json = ?, reply_lang = ?, region = ?, routine_json = ?, caregiver_name = ?, caregiver_phone = ?
        WHERE id = ?`,
-    ).run(input.name, JSON.stringify(input.family), JSON.stringify(input.languages), input.replyLang, input.region, JSON.stringify(input.routine), input.caregiverName, input.caregiverPhone, id);
+    ).run(
+      input.name,
+      JSON.stringify(input.family),
+      JSON.stringify(input.languages),
+      input.replyLang,
+      input.region,
+      JSON.stringify(input.routine),
+      input.caregiverName,
+      input.caregiverPhone,
+      id,
+    );
     return res.json({ ok: true, profile: toApi(mustGetProfile(id)) });
   }
   const { profileId } = createProfile(db, input);
@@ -162,8 +210,14 @@ profileRouter.get('/phrases', (req, res) => {
   const profileId = q.profileId ?? repo.defaultProfileId();
   if (!profileId) return res.status(404).json({ ok: false, error: 'no_profile' });
   const phrases = repo.listPhrases(profileId).map((p) => ({
-    id: p.id, meaningEn: p.meaningEn, texts: textsFor(p), icon: p.icon, category: p.category, isEmergency: p.isEmergency,
-    useCount: p.useCount, learnedVariants: p.variants.length,
+    id: p.id,
+    meaningEn: p.meaningEn,
+    texts: textsFor(p),
+    icon: p.icon,
+    category: p.category,
+    isEmergency: p.isEmergency,
+    useCount: p.useCount,
+    learnedVariants: p.variants.length,
   }));
   res.json({ ok: true, phrases });
 });
@@ -172,7 +226,10 @@ profileRouter.get('/phrases', (req, res) => {
  * Texts for a custom phrase in each reply language. Typed texts win; with an AI key, blank languages are
  * translated from the English meaning (reported back as machine-translated); keyless, they stay blank (→ English).
  */
-async function phraseTexts(meaningEn: string, typed: { ta?: string; hi?: string }): Promise<{ texts: { ta?: string; hi?: string }; translated: string[] }> {
+async function phraseTexts(
+  meaningEn: string,
+  typed: { ta?: string; hi?: string },
+): Promise<{ texts: { ta?: string; hi?: string }; translated: string[] }> {
   const texts: { ta?: string; hi?: string } = {};
   const translated: string[] = [];
   for (const l of ['ta', 'hi'] as const) {
@@ -209,9 +266,12 @@ profileRouter.post('/phrases', async (req, res) => {
   const { texts, translated } = await phraseTexts(meaningEn, typedTexts(b));
   // The decoder matches the speaker's own language: that text is the phrase's native text.
   const primary = profile.languages[0];
-  const native = primary === 'ta' || primary === 'hi' ? texts[primary] ?? null : null;
+  const native = primary === 'ta' || primary === 'hi' ? (texts[primary] ?? null) : null;
   const id = repo.createPhrase({
-    profileId, meaningEn, textNative: native, lang: native ? primary : 'en',
+    profileId,
+    meaningEn,
+    textNative: native,
+    lang: native ? primary : 'en',
     category: b.category || 'custom',
     icon: b.icon || '💬',
     isEmergency: false,
@@ -227,9 +287,11 @@ profileRouter.patch('/phrases/:id', async (req, res) => {
   const b = pr && body(PhrasePatch, req, res);
   if (!pr || !b) return;
   const { id } = pr;
-  const row = db.prepare('SELECT p.id, p.meaning_en, p.texts_json, pr.languages_json FROM phrases p JOIN profiles pr ON pr.id = p.profile_id WHERE p.id = ?').get(id) as
-    | { id: number; meaning_en: string; texts_json: string | null; languages_json: string }
-    | undefined;
+  const row = db
+    .prepare(
+      'SELECT p.id, p.meaning_en, p.texts_json, pr.languages_json FROM phrases p JOIN profiles pr ON pr.id = p.profile_id WHERE p.id = ?',
+    )
+    .get(id) as { id: number; meaning_en: string; texts_json: string | null; languages_json: string } | undefined;
   if (!row) return res.status(404).json({ ok: false, error: 'unknown_phrase' });
   const meaningEn = b.meaningEn ?? row.meaning_en;
   const icon = b.icon || null;
@@ -237,9 +299,14 @@ profileRouter.patch('/phrases/:id', async (req, res) => {
   let translated: string[] = [];
   if (b.texts !== undefined || b.textNative !== undefined) ({ texts, translated } = await phraseTexts(meaningEn, typedTexts(b)));
   const primary = json<string[]>(row.languages_json, ['en'])[0];
-  const native = primary === 'ta' || primary === 'hi' ? texts[primary] ?? null : null;
+  const native = primary === 'ta' || primary === 'hi' ? (texts[primary] ?? null) : null;
   db.prepare('UPDATE phrases SET meaning_en = ?, text_native = ?, lang = ?, texts_json = ?, icon = COALESCE(?, icon) WHERE id = ?').run(
-    meaningEn, native, native ? primary : 'en', JSON.stringify(texts), icon, id,
+    meaningEn,
+    native,
+    native ? primary : 'en',
+    JSON.stringify(texts),
+    icon,
+    id,
   );
   log.info('phrase_updated', { id, translated });
   res.json({ ok: true, id, translated });
@@ -294,8 +361,16 @@ profileRouter.post('/phrases/:id/record', limits.record, audioUpload, async (req
     // don't teach it as this one.
     const others = all.filter((p) => p.id !== phraseId);
     const clash = toPhonetic(stt.text)
-      ? decode({ heardText: stt.text, phrases: others, ctx: { localMinutes: 0, routine: [] }, profileId: row.profile_id, policy: 'none', spokenLang: lang?.[0] })
-          .candidates.find((c) => (c.match.kind === 'native' || c.match.kind === 'meaning' || c.match.kind === 'variant') && c.match.rawSimilarity >= 0.95)
+      ? decode({
+          heardText: stt.text,
+          phrases: others,
+          ctx: { localMinutes: 0, routine: [] },
+          profileId: row.profile_id,
+          policy: 'none',
+          spokenLang: lang?.[0],
+        }).candidates.find(
+          (c) => (c.match.kind === 'native' || c.match.kind === 'meaning' || c.match.kind === 'variant') && c.match.rawSimilarity >= 0.95,
+        )
       : undefined;
     const soundsLike = clash ? others.find((p) => p.id === clash.phraseId)?.meaningEn : undefined;
     const learned = Boolean(toPhonetic(stt.text)) && !soundsLike;
@@ -343,15 +418,34 @@ profileRouter.get('/profile/:id/backup', (req, res) => {
   if (!row) return res.status(404).json({ ok: false, error: 'unknown_profile' });
   const profile = toApi(row);
   const backup: Backup = {
-    format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(),
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
     profile: {
-      name: profile.name, family: profile.family, languages: profile.languages, replyLang: profile.replyLang, region: profile.region ?? null,
-      routine: profile.routine as Backup['profile']['routine'], caregiverName: profile.caregiverName, caregiverPhone: profile.caregiverPhone,
+      name: profile.name,
+      family: profile.family,
+      languages: profile.languages,
+      replyLang: profile.replyLang,
+      region: profile.region ?? null,
+      routine: profile.routine as Backup['profile']['routine'],
+      caregiverName: profile.caregiverName,
+      caregiverPhone: profile.caregiverPhone,
     },
     phrases: repo.listPhrases(profile.id).map((p) => ({
-      meaningEn: p.meaningEn, textNative: p.textNative, lang: p.lang, category: p.category, icon: p.icon,
-      isEmergency: p.isEmergency, useCount: p.useCount, translations: p.translations ?? {},
-      variants: p.variants.map((v) => ({ heardText: v.heardText, confirmedCount: v.confirmedCount, rejectedCount: v.rejectedCount, source: v.source })),
+      meaningEn: p.meaningEn,
+      textNative: p.textNative,
+      lang: p.lang,
+      category: p.category,
+      icon: p.icon,
+      isEmergency: p.isEmergency,
+      useCount: p.useCount,
+      translations: p.translations ?? {},
+      variants: p.variants.map((v) => ({
+        heardText: v.heardText,
+        confirmedCount: v.confirmedCount,
+        rejectedCount: v.rejectedCount,
+        source: v.source,
+      })),
     })),
   };
   const safe = profile.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'speaker';
@@ -365,15 +459,36 @@ profileRouter.post('/profile/import', limits.setup, requireAdmin, (req, res) => 
   const { profile: p, phrases } = parsed.backup;
   const profileId = db.transaction(() => {
     const id = Number(
-      db.prepare(`INSERT INTO profiles (name, family_json, languages_json, reply_lang, region, routine_json, caregiver_name, caregiver_phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(p.name, JSON.stringify(p.family), JSON.stringify(p.languages), p.replyLang, p.region, JSON.stringify(p.routine), p.caregiverName, p.caregiverPhone).lastInsertRowid,
+      db
+        .prepare(
+          `INSERT INTO profiles (name, family_json, languages_json, reply_lang, region, routine_json, caregiver_name, caregiver_phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          p.name,
+          JSON.stringify(p.family),
+          JSON.stringify(p.languages),
+          p.replyLang,
+          p.region,
+          JSON.stringify(p.routine),
+          p.caregiverName,
+          p.caregiverPhone,
+        ).lastInsertRowid,
     );
     for (const ph of phrases) {
       const phraseId = repo.createPhrase({
-        profileId: id, meaningEn: ph.meaningEn, textNative: ph.textNative, lang: ph.lang, category: ph.category ?? 'custom', icon: ph.icon,
-        isEmergency: ph.isEmergency, useCount: ph.useCount, translations: ph.translations,
+        profileId: id,
+        meaningEn: ph.meaningEn,
+        textNative: ph.textNative,
+        lang: ph.lang,
+        category: ph.category ?? 'custom',
+        icon: ph.icon,
+        isEmergency: ph.isEmergency,
+        useCount: ph.useCount,
+        translations: ph.translations,
       });
-      const addV = db.prepare('INSERT INTO variants (phrase_id, heard_text, phonetic, source, confirmed_count, rejected_count) VALUES (?, ?, ?, ?, ?, ?)');
+      const addV = db.prepare(
+        'INSERT INTO variants (phrase_id, heard_text, phonetic, source, confirmed_count, rejected_count) VALUES (?, ?, ?, ?, ?, ?)',
+      );
       for (const v of ph.variants) addV.run(phraseId, v.heardText, toPhonetic(v.heardText), v.source, v.confirmedCount, v.rejectedCount);
     }
     return id;

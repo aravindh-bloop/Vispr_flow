@@ -58,14 +58,17 @@ export class MemoryRepo implements Repo {
     return [...this.turns].reverse().find((t) => t.sessionId === sessionId && t.role === 'listener')?.text;
   }
   recentTurns(sessionId: string, limit: number) {
-    return this.turns.filter((t) => t.sessionId === sessionId).slice(-limit).map(({ role, text }) => ({ role, text }));
+    return this.turns
+      .filter((t) => t.sessionId === sessionId)
+      .slice(-limit)
+      .map(({ role, text }) => ({ role, text }));
   }
   recentConfirmedPairs(profileId: number, limit: number) {
     return [...this.variants.values()]
       .filter((v) => v.confirmedCount > 0 && this.phrases.get(v.phraseId)?.profileId === profileId)
       .reverse()
       .slice(0, limit)
-      .map((v) => ({ heardText: v.heardText, phraseId: v.phraseId, meaningEn: this.phrases.get(v.phraseId)!.meaningEn }));
+      .map((v) => ({ heardText: v.heardText, phraseId: v.phraseId, meaningEn: this.phrases.get(v.phraseId)?.meaningEn ?? '' }));
   }
   createUtterance(u: Omit<UtteranceRecord, 'id' | 'outcome'>): number {
     const id = this.next();
@@ -76,7 +79,10 @@ export class MemoryRepo implements Repo {
     return this.utterances.get(id);
   }
   recentUtterances(profileId: number, limit: number) {
-    return [...this.utterances.values()].filter((u) => u.profileId === profileId).reverse().slice(0, limit);
+    return [...this.utterances.values()]
+      .filter((u) => u.profileId === profileId)
+      .reverse()
+      .slice(0, limit);
   }
   setUtteranceOutcome(id: number, outcome: Outcome, pickedRank: number | null = null) {
     const u = this.utterances.get(id);

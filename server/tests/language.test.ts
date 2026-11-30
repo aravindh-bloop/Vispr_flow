@@ -13,7 +13,8 @@ describe('per-utterance language', () => {
     expect(isTanglish('போன்ல பேசணும்')).toBe(true);
   });
   it('plain Tamil is not mixed', () => {
-    for (const t of ['தண்ணி வேண்டும்', 'நான் சாப்பிட போகிறேன்', 'எனக்கு வலிக்குது', 'மாத்திரை வேணும்', 'கதவை திறங்க', 'கால் வலிக்குது']) expect(isTanglish(t)).toBe(false);
+    for (const t of ['தண்ணி வேண்டும்', 'நான் சாப்பிட போகிறேன்', 'எனக்கு வலிக்குது', 'மாத்திரை வேணும்', 'கதவை திறங்க', 'கால் வலிக்குது'])
+      expect(isTanglish(t)).toBe(false);
   });
   it('split Tamil/English scores mean code-switching even when the transcript lost it', () => {
     expect(detection({ ta: 0.25, hi: 0.04, en: 0.71 }, 'I have a doctor.').mixed).toBe(true);

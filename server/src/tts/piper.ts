@@ -21,7 +21,10 @@ export const PIPER_MAX_CHARS = 1000;
 function start(): Promise<string[]> {
   if (ready) return ready;
   const spec = Object.fromEntries(
-    Object.entries(config.piperVoices).map(([lang, v]) => [lang, { path: path.join(config.piperVoicesDir, `${v}.onnx`), speaker: lang === 'ta' ? config.piperSpeakerTa : null }]),
+    Object.entries(config.piperVoices).map(([lang, v]) => [
+      lang,
+      { path: path.join(config.piperVoicesDir, `${v}.onnx`), speaker: lang === 'ta' ? config.piperSpeakerTa : null },
+    ]),
   );
   const started = Date.now();
   const p = spawn(config.piperPython, [config.piperWorker, JSON.stringify(spec)], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -40,7 +43,8 @@ function start(): Promise<string[]> {
         resolve(msg.ready);
       } else if (msg.warn) log.warn('piper_voice', { message: msg.warn });
       else if (msg.id && pending.has(msg.id)) {
-        const req = pending.get(msg.id)!;
+        const req = pending.get(msg.id);
+        if (!req) return;
         pending.delete(msg.id);
         clearTimeout(req.timer);
         if (msg.wav) req.resolve(Buffer.from(msg.wav, 'base64'));
@@ -79,12 +83,14 @@ export async function synthesizePiper(text: string, lang: string, rate = 1): Pro
   const voiceLang = voices.includes(lang) ? lang : 'en';
   if (!voices.includes(voiceLang)) throw new TtsError(`no piper voice for ${lang}`, 503);
   const id = String(++seq);
+  const worker = proc;
+  if (!worker) throw new TtsError('piper is not running', 503);
   return new Promise<Buffer>((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new TtsError(`piper timed out after ${config.piperTimeoutMs} ms`, 504));
     }, config.piperTimeoutMs);
     pending.set(id, { resolve, reject, timer });
-    proc!.stdin.write(`${JSON.stringify({ id, lang: voiceLang, text: clean, lengthScale: 1 / Math.min(2, Math.max(0.5, rate)) })}\n`);
+    worker.stdin.write(`${JSON.stringify({ id, lang: voiceLang, text: clean, lengthScale: 1 / Math.min(2, Math.max(0.5, rate)) })}\n`);
   });
 }

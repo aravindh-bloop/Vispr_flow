@@ -13,6 +13,7 @@ export interface ArmStore {
   put(arm: Arm): void;
 }
 
+/** A new arm with the uniform Beta(1,1) prior. */
 export function freshArm(profileId: number, phraseId: number, contextKey: string): Arm {
   return { profileId, phraseId, contextKey, alpha: 1, beta: 1, pulls: 0 };
 }

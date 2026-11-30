@@ -33,7 +33,10 @@ function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore)
 
 export const kv = {
   get: <T>(key: string) => run<T | undefined>(KV, 'readonly', (s) => s.get(key) as IDBRequest<T | undefined>).catch(() => undefined),
-  set: (key: string, value: unknown) => run(KV, 'readwrite', (s) => s.put(value, key)).then(() => undefined).catch(() => undefined),
+  set: (key: string, value: unknown) =>
+    run(KV, 'readwrite', (s) => s.put(value, key))
+      .then(() => undefined)
+      .catch(() => undefined),
 };
 
 export type Queued<T = unknown> = { key: IDBValidKey; value: T };

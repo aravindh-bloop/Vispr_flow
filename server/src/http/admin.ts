@@ -46,5 +46,9 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   const hasOrigin = Boolean(req.get('origin') || req.get('sec-fetch-site'));
   if (hasOrigin ? isSameOrigin(req) : isLoopback(req.socket.remoteAddress)) return next();
   log.warn('admin_denied', { path: req.path, reason: 'cross_origin' });
-  res.status(403).json({ ok: false, error: 'forbidden', detail: 'Only accepted from the app itself or localhost. Set ADMIN_TOKEN to allow other clients.' });
+  res.status(403).json({
+    ok: false,
+    error: 'forbidden',
+    detail: 'Only accepted from the app itself or localhost. Set ADMIN_TOKEN to allow other clients.',
+  });
 }

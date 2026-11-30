@@ -6,7 +6,10 @@ import { AFTERNOON, freshSpeaker } from './helpers';
 import { mulberry32 } from '../src/bandit/rng';
 
 /** Test double standing in for the remote model; the real adapters are contract-tested in llm-client.test.ts. */
-const scripted = (out: Awaited<ReturnType<LlmDecoder>>): LlmDecoder => async () => out;
+const scripted =
+  (out: Awaited<ReturnType<LlmDecoder>>): LlmDecoder =>
+  async () =>
+    out;
 
 describe('hybrid understand', () => {
   it('slurred "tell Karthik bring glasses" → free-text candidate → confirm → saved as a custom phrase the keyless decoder then finds', async () => {
@@ -16,7 +19,10 @@ describe('hybrid understand', () => {
       { textEn: 'Call my family', textReply: 'வீட்டுல எல்லாரையும் கூப்பிடுங்க', phraseId: s.ids.family, confidence: 0.2 },
       { textEn: 'I want water', textReply: 'தண்ணி வேணும்', phraseId: s.ids.water, confidence: 0.1 },
     ]);
-    const r = await understand({ ...s, llm }, { profileId: s.profileId, heardText: 'kathi kannadi kondu va', localMinutes: AFTERNOON, replyLang: 'ta' });
+    const r = await understand(
+      { ...s, llm },
+      { profileId: s.profileId, heardText: 'kathi kannadi kondu va', localMinutes: AFTERNOON, replyLang: 'ta' },
+    );
     expect(r.decoderEngine).toBe('hybrid');
     const free = r.candidates[0];
     expect(free.freeText).toBe(true);
@@ -25,7 +31,12 @@ describe('hybrid understand', () => {
     expect(r.route).toBe('pick');
     expect(free.texts.ta).toContain('கண்ணாடி');
 
-    const fb = applyFeedback(s, { utteranceId: r.utteranceId, phraseId: null, outcome: 'confirmed', freeText: { en: free.meaningEn, native: free.texts.ta } });
+    const fb = applyFeedback(s, {
+      utteranceId: r.utteranceId,
+      phraseId: null,
+      outcome: 'confirmed',
+      freeText: { en: free.meaningEn, native: free.texts.ta },
+    });
     const created = s.repo.listPhrases(s.profileId).find((p) => p.id === fb.phraseId)!;
     expect(created.meaningEn).toBe('Tell Karthik to bring my glasses');
     expect(created.category).toBe('custom');
@@ -62,7 +73,10 @@ describe('hybrid understand', () => {
   it('LLM failure (null) → exactly the keyless result', async () => {
     const a = freshSpeaker(5);
     const b = freshSpeaker(5);
-    const viaHybrid = await understand({ ...a, llm: scripted(null) }, { profileId: a.profileId, heardText: 'tha nni venu', localMinutes: AFTERNOON });
+    const viaHybrid = await understand(
+      { ...a, llm: scripted(null) },
+      { profileId: a.profileId, heardText: 'tha nni venu', localMinutes: AFTERNOON },
+    );
     const keyless = understandText(b, { profileId: b.profileId, heardText: 'tha nni venu', localMinutes: AFTERNOON });
     const strip = (r: typeof keyless) => ({ c: r.candidates, route: r.route, emergency: r.emergency, engine: r.decoderEngine });
     expect(strip(viaHybrid)).toEqual(strip(keyless));
@@ -83,7 +97,10 @@ describe('hybrid understand', () => {
     applyFeedback(s, { utteranceId: u.utteranceId, phraseId: s.ids.food, outcome: 'picked' });
     s.repo.turns.push({ sessionId: 'sess', role: 'listener', text: 'Are you hungry?' });
     let seen: Parameters<LlmDecoder>[0] | undefined;
-    await understand({ ...s, llm: async (i) => ((seen = i), null) }, { profileId: s.profileId, heardText: 'saapaa', sessionId: 'sess', localMinutes: 13 * 60 + 5 });
+    await understand(
+      { ...s, llm: async (i) => ((seen = i), null) },
+      { profileId: s.profileId, heardText: 'saapaa', sessionId: 'sess', localMinutes: 13 * 60 + 5 },
+    );
     expect(seen!.localTime).toBe('13:05');
     expect(seen!.phrases).toHaveLength(24);
     expect(seen!.pairs[0]).toMatchObject({ heardText: 'saapaa', phraseId: s.ids.food });

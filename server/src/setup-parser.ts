@@ -14,15 +14,47 @@ export type ProfileDraft = {
 };
 
 const RELATIONS: Record<string, string> = {
-  wife: 'wife', husband: 'husband', son: 'son', daughter: 'daughter', mother: 'mother', mom: 'mother', amma: 'mother',
-  father: 'father', dad: 'father', appa: 'father', brother: 'brother', sister: 'sister', grandson: 'grandson',
-  granddaughter: 'granddaughter', nurse: 'nurse', caregiver: 'caregiver', friend: 'friend', 'daughter-in-law': 'daughter-in-law',
+  wife: 'wife',
+  husband: 'husband',
+  son: 'son',
+  daughter: 'daughter',
+  mother: 'mother',
+  mom: 'mother',
+  amma: 'mother',
+  father: 'father',
+  dad: 'father',
+  appa: 'father',
+  brother: 'brother',
+  sister: 'sister',
+  grandson: 'grandson',
+  granddaughter: 'granddaughter',
+  nurse: 'nurse',
+  caregiver: 'caregiver',
+  friend: 'friend',
+  'daughter-in-law': 'daughter-in-law',
   'son-in-law': 'son-in-law',
   // Tamil
-  'மனைவி': 'wife', 'கணவர்': 'husband', 'மகன்': 'son', 'மகள்': 'daughter', 'அம்மா': 'mother', 'அப்பா': 'father',
-  'அண்ணன்': 'brother', 'தம்பி': 'brother', 'அக்கா': 'sister', 'தங்கை': 'sister', 'பேரன்': 'grandson', 'பேத்தி': 'granddaughter',
+  மனைவி: 'wife',
+  கணவர்: 'husband',
+  மகன்: 'son',
+  மகள்: 'daughter',
+  அம்மா: 'mother',
+  அப்பா: 'father',
+  அண்ணன்: 'brother',
+  தம்பி: 'brother',
+  அக்கா: 'sister',
+  தங்கை: 'sister',
+  பேரன்: 'grandson',
+  பேத்தி: 'granddaughter',
   // Hindi
-  'पत्नी': 'wife', 'पति': 'husband', 'बेटा': 'son', 'बेटी': 'daughter', 'माँ': 'mother', 'पिता': 'father', 'भाई': 'brother', 'बहन': 'sister',
+  पत्नी: 'wife',
+  पति: 'husband',
+  बेटा: 'son',
+  बेटी: 'daughter',
+  माँ: 'mother',
+  पिता: 'father',
+  भाई: 'brother',
+  बहन: 'sister',
 };
 
 const LANGUAGES: [RegExp, string][] = [
@@ -78,7 +110,9 @@ export function parseProfileSpeech(text: string): ProfileDraft {
   if (nm && !NAME_STOP.has(nm[1].toLowerCase())) draft.name = titleCase(nm[1]);
 
   // Family: "wife Lakshmi", "son is Karthik", "மகன் கார்த்திக்"
-  const rels = Object.keys(RELATIONS).sort((a, b) => b.length - a.length).join('|');
+  const rels = Object.keys(RELATIONS)
+    .sort((a, b) => b.length - a.length)
+    .join('|');
   const famRe = new RegExp(String.raw`(?:^|[^\p{L}])(${rels})(?:'s name)?\s+(?:is\s+|named\s+)?(${WORD})`, 'giu');
   for (const m of t.matchAll(famRe)) {
     const name = m[2];
