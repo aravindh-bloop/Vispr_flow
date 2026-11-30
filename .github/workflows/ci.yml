@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: npm
@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
       - run: npm audit --audit-level=high
@@ -82,7 +82,7 @@ jobs:
           curl -sf localhost:3000/api/health | grep -q '"ok":true'
           curl -s -H 'content-type: application/json' -d '{"text":"hello","lang":"en"}' -o /dev/null -w '%{http_code}\n' localhost:3000/api/tts | grep -q 200
           docker logs vf 2>&1 | grep engine_check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: npm
