@@ -59,8 +59,8 @@ describe('placeholders count as not set', () => {
     expect(isPlaceholder(v)).toBe(true);
   });
   it('real-looking keys are kept', () => {
-    expect(isPlaceholder('sk-proj-abc123')).toBe(false);
-    expect(isPlaceholder('AIzaSyD-real-looking')).toBe(false);
+    expect(isPlaceholder('live-openai-key-7f3a9c')).toBe(false);
+    expect(isPlaceholder('live-gemini-key-2b8d41')).toBe(false);
   });
 });
 

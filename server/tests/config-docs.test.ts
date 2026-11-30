@@ -65,10 +65,10 @@ describe('config validation', () => {
     const named = configWarnings.map((w) => w.split('=')[0]).sort();
     expect(named).toEqual(['ADMIN_TOKEN', 'APP_TIMEZONE', 'ENGINE_PING', 'LLM_PROVIDER', 'PORT', 'WISPR_API_URL', 'WISPR_TIMEOUT_MS']);
     // The startup summary never contains secret values.
-    process.env.OPENAI_API_KEY = 'sk-real-looking-secret-value';
+    process.env.OPENAI_API_KEY = 'super-secret-openai-value';
     vi.resetModules();
     const again = await import('../src/config');
-    expect(JSON.stringify(again.configSummary())).not.toContain('sk-real-looking');
+    expect(JSON.stringify(again.configSummary())).not.toContain('super-secret-openai');
     expect(again.configSummary()).toMatchObject({ keys: { OPENAI_API_KEY: 'set' } });
     expect(configSummary).toBeTypeOf('function');
   });

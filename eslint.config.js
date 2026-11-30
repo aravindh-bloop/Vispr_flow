@@ -35,9 +35,10 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    // Tests may use non-null assertions on fixtures they just created.
+    // Tests may use non-null assertions on fixtures they just created, and vi.mock's documented
+    // importOriginal<typeof import('…')>() pattern.
     files: ['**/tests/**/*.ts', '**/*.test.{ts,tsx}'],
-    rules: { '@typescript-eslint/no-non-null-assertion': 'off', complexity: 'off' },
+    rules: { '@typescript-eslint/no-non-null-assertion': 'off', '@typescript-eslint/consistent-type-imports': 'off', complexity: 'off' },
   },
   {
     // CLI reports (tables for humans) print to the console by design.

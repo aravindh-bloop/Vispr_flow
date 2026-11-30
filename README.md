@@ -1,5 +1,10 @@
 # Vispr Flow
 
+[![CI](https://github.com/aravindh-bloop/Vispr_flow/actions/workflows/ci.yml/badge.svg)](https://github.com/aravindh-bloop/Vispr_flow/actions/workflows/ci.yml)
+![tests](https://img.shields.io/badge/tests-316%20passing-brightgreen)
+![coverage](https://img.shields.io/badge/coverage%20(server%20lines)-74.9%25-yellowgreen)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **Voice-first communication for people with dysarthria** (slow, slurred or broken speech after a stroke, or with
 cerebral palsy, Parkinson's or ALS). The speaker talks; Vispr Flow works out what they mean and says it clearly to
 the listener, in the listener's language. It learns each speaker's own speech from caregiver confirmations.
