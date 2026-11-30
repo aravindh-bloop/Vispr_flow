@@ -4,10 +4,10 @@ import { buzz } from '../haptics';
 export type RingMode = 'ready' | 'armed' | 'recording' | 'busy';
 
 const FILL: Record<RingMode, string> = {
-  ready: 'bg-accent',
+  ready: 'bg-saffron',
   armed: 'bg-listen',
   recording: 'bg-danger',
-  busy: 'bg-accent opacity-60',
+  busy: 'bg-saffron opacity-60',
 };
 
 function MicIcon() {
@@ -56,7 +56,7 @@ export function ListeningRing({
       )}
       <span
         aria-hidden
-        className="absolute inset-[-14px] rounded-full border-4 border-paper/10 transition-transform duration-100"
+        className="absolute inset-[-16px] rounded-full border border-accent/30 transition-transform duration-100"
         style={{ transform: `scale(${scale})` }}
       />
       <button
@@ -66,7 +66,7 @@ export function ListeningRing({
           buzz();
           onClick();
         }}
-        className={`relative aspect-square w-[min(76cqi,42vh)] rounded-full px-6 text-[36px] font-extrabold leading-tight text-on-bright shadow-[0_18px_50px_-12px_rgba(0,0,0,0.6)] transition-colors disabled:opacity-60 ${FILL[mode]}`}
+        className={`relative aspect-square w-[min(76cqi,42vh)] rounded-full px-6 text-[34px] font-semibold leading-tight text-on-bright shadow-[0_0_80px_-10px_rgba(255,140,50,0.45),0_24px_60px_-16px_rgba(0,0,0,0.7)] transition-colors disabled:opacity-60 ${FILL[mode]}`}
       >
         <MicIcon />
         {children}

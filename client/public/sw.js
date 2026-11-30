@@ -1,6 +1,6 @@
 /* Vispr Flow service worker: caches the app shell so tiles and SOS work offline.
  * API calls are never cached here (profile/phrases live in IndexedDB; actions are queued there). */
-const CACHE = 'vispr-shell-v2';
+const CACHE = 'vispr-shell-v3';
 // App-shell files that aren't hashed build assets.
 const SHELL = ['/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 

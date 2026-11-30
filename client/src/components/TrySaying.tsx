@@ -10,7 +10,7 @@ const EXAMPLES: { say: string; does: string }[] = [
 
 export function TrySaying() {
   return (
-    <details className="w-full rounded-2xl bg-panel px-4 py-2 text-[20px]">
+    <details className="w-full glass rounded-3xl px-5 py-2 text-[20px]">
       <summary className="min-h-12 cursor-pointer py-2 text-center font-semibold opacity-85">💡 Try saying…</summary>
       <ul className="flex flex-col gap-2 pb-2">
         {EXAMPLES.map((e) => (

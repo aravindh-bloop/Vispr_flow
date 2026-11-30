@@ -24,9 +24,9 @@ export function CandidateCard({ item, lang, highlighted, onClick, confidence, co
         buzz();
         onClick();
       }}
-      className={`@container flex w-full min-w-0 rounded-3xl border-4 transition-colors active:scale-[0.99] ${
+      className={`@container flex w-full min-w-0 rounded-[2rem] border transition-all active:scale-[0.99] ${
         compact ? 'min-h-20 flex-col items-center gap-1 px-3 py-3 text-center' : 'min-h-28 items-center gap-4 px-6 py-4 text-left'
-      } ${highlighted ? 'border-accent bg-accent text-on-bright' : item.isEmergency ? 'border-danger bg-panel' : 'border-paper/20 bg-panel'}`}
+      } ${highlighted ? 'border-transparent bg-saffron text-on-bright shadow-[0_12px_36px_-12px_rgba(255,130,40,0.6)]' : item.isEmergency ? 'border-danger/70 bg-panel' : 'glass'}`}
     >
       <span aria-hidden className={compact ? 'text-[40px]' : 'text-[56px]'}>
         {item.icon ?? '💬'}

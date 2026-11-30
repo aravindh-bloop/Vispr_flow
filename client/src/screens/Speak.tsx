@@ -382,8 +382,8 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
             <div className="flex items-center gap-3">
               <img src="/icons/icon.svg" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
               <h1 className="min-w-0 flex-1 leading-tight">
-                <span className="block text-[20px] font-semibold opacity-70">Vispr Flow</span>
-                <span className="block text-[32px] font-extrabold [overflow-wrap:break-word]">{profile.name}</span>
+                <span className="block text-[13px] font-medium uppercase tracking-[0.22em] opacity-60">Vispr Flow</span>
+                <span className="font-display block text-[44px] leading-none [overflow-wrap:break-word]">{profile.name}</span>
               </h1>
               <LangMenu />
             </div>
@@ -614,7 +614,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
         {view.k === 'idle' && !embedded && (
           <nav className="mt-auto flex w-full flex-col gap-3" aria-label="More">
             <div className="grid grid-cols-3 gap-2 [&>button]:min-w-0 [&>button]:px-2">
-              <BigButton variant="secondary" className="@container flex-col text-[22px]" onClick={() => go('tiles')}>
+              <BigButton variant="secondary" className="@container flex-col rounded-[2rem] text-[22px]" onClick={() => go('tiles')}>
                 <span aria-hidden className="block text-[30px]">
                   🔲
                 </span>
@@ -622,7 +622,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
                   <Bilingual k="tiles" lang={uiLang} />
                 </span>
               </BigButton>
-              <BigButton variant="secondary" className="@container flex-col text-[22px]" onClick={() => go('conversation')}>
+              <BigButton variant="secondary" className="@container flex-col rounded-[2rem] text-[22px]" onClick={() => go('conversation')}>
                 <span aria-hidden className="block text-[30px]">
                   📞
                 </span>
@@ -630,7 +630,11 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
                   <Bilingual k="conversation" lang={uiLang} />
                 </span>
               </BigButton>
-              <BigButton variant="danger" className="@container flex-col text-[22px]" onClick={() => go('emergency', { source: 'sos' })}>
+              <BigButton
+                variant="danger"
+                className="@container flex-col rounded-[2rem] text-[22px]"
+                onClick={() => go('emergency', { source: 'sos' })}
+              >
                 <span aria-hidden className="block text-[30px]">
                   🆘
                 </span>

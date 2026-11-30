@@ -8,19 +8,22 @@
  * The light theme only swaps values; components use roles, never raw colours.
  */
 @theme {
-  --color-ink: #0b0f14;
-  --color-panel: #151b23;
-  --color-panel-2: #1d2530;
-  --color-paper: #f5f7fa;
-  --color-on-bright: #0b0f14;
-  --color-accent: #ffd23f;
-  --color-ok: #3ddc97;
-  --color-warn: #ff9f1c;
-  --color-danger: #ff4d4d;
-  --color-listen: #8fd0ff; /* "waiting for your voice" (auto-listen), dark text on it */
+  /* Warm ink + cream, saffron accent. Hairline borders and soft glows instead of heavy outlines. */
+  --color-ink: #0c0a08;
+  --color-panel: #161310;
+  --color-panel-2: #201b16;
+  --color-paper: #f7f0e6;
+  --color-on-bright: #1a0e04;
+  --color-accent: #ffa23f; /* saffron; dark text on it is > 9:1 */
+  --color-accent-2: #ff6a2b; /* the deep end of the saffron gradient */
+  --color-ok: #7fdcab;
+  --color-warn: #ffbf5e;
+  --color-danger: #ff5f52;
+  --color-listen: #a9d6ff; /* "waiting for your voice" (auto-listen), dark text on it */
   --color-sos: #b3001b; /* white text on this is > 6:1 */
-  --color-series1: #338ced; /* dataviz categorical slot 1, dark step; validated vs #151b23 */
-  --font-sans: 'Noto Sans Variable', 'Noto Sans Tamil Variable', 'Noto Sans Devanagari Variable', system-ui, sans-serif;
+  --color-series1: #338ced; /* dataviz categorical slot 1, dark step; validated vs #161310 */
+  --font-sans: 'Inter Variable', 'Noto Sans Variable', 'Noto Sans Tamil Variable', 'Noto Sans Devanagari Variable', system-ui, sans-serif;
+  --font-display: 'Instrument Serif', 'Noto Sans Tamil Variable', 'Noto Sans Devanagari Variable', Georgia, serif;
   --animate-enter: enter 220ms ease-out both;
   @keyframes enter {
     from {
@@ -36,12 +39,12 @@
 
 /* High-contrast light theme (Settings → Look). Status colours are darkened so they still read as text on white. */
 :root[data-theme='light'] {
-  --color-ink: #ffffff;
-  --color-panel: #eef2f6;
-  --color-panel-2: #e2e8ef;
-  --color-paper: #0b0f14;
-  --color-ok: #14945f;
-  --color-warn: #f0a020;
+  --color-ink: #fbf7f1;
+  --color-panel: #f1e9de;
+  --color-panel-2: #e7dccd;
+  --color-paper: #1a1109;
+  --color-ok: #137a50;
+  --color-warn: #c97a00;
   --color-danger: #c62828;
   --color-series1: #257de0; /* dataviz slot 1, light step */
   color-scheme: light;
@@ -60,7 +63,10 @@ body {
 }
 body {
   margin: 0;
-  background: var(--color-ink);
+  /* A faint saffron glow from the top, the way a lit stage fades into the dark. */
+  background:
+    radial-gradient(120% 60% at 50% -10%, color-mix(in srgb, var(--color-accent) 14%, transparent), transparent 70%), var(--color-ink);
+  background-attachment: fixed;
   color: var(--color-paper);
   font-family: var(--font-sans);
   font-size: 28px; /* accessibility floor: text >= 28px */
@@ -83,4 +89,21 @@ summary:focus-visible {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Display type: the speaker's name and screen titles. Falls back to Noto for Tamil and Devanagari. */
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+/* Saffron gradient fill for the primary action and the mic. */
+.bg-saffron {
+  background-image: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-2) 100%);
+}
+/* Soft glass surface: translucent panel, hairline border. */
+.glass {
+  background: color-mix(in srgb, var(--color-panel) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-paper) 12%, transparent);
+  backdrop-filter: blur(14px);
 }

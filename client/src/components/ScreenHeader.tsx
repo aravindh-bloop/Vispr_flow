@@ -26,13 +26,15 @@ export function ScreenHeader({
       <div className="flex items-center gap-3">
         <h1 className="min-w-0 flex-1 leading-tight [overflow-wrap:break-word]">
           {native && (
-            <span className="block text-[clamp(22px,7.5cqi,32px)] font-extrabold" lang={lang}>
+            <span className="block font-display text-[clamp(28px,9cqi,40px)] leading-none" lang={lang}>
               {native}
             </span>
           )}
           <span
             className={
-              native ? 'block text-[clamp(18px,6cqi,22px)] font-semibold opacity-75' : 'block text-[clamp(22px,7.5cqi,32px)] font-extrabold'
+              native
+                ? 'block text-[clamp(16px,5.5cqi,20px)] font-medium opacity-70'
+                : 'block font-display text-[clamp(28px,9cqi,40px)] leading-none'
             }
           >
             {english}
@@ -43,7 +45,7 @@ export function ScreenHeader({
           <LangMenu />
           <BigButton
             variant="secondary"
-            className="shrink-0 px-5 text-[22px]"
+            className="min-h-14 shrink-0 rounded-full px-5 py-2 text-[22px]"
             onClick={() => go(back)}
             aria-label={back === 'speak' ? 'Back to Speak' : 'Back'}
           >

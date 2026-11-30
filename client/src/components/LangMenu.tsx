@@ -25,7 +25,7 @@ export function LangMenu() {
         aria-label="Language"
         value={uiMode}
         onChange={(e) => setUiMode(e.target.value as UiMode)}
-        className="min-h-12 max-w-[8.5rem] rounded-xl border-2 border-paper/30 bg-panel px-1 text-[16px] font-bold text-paper"
+        className="min-h-12 max-w-[8.5rem] glass rounded-full px-3 text-[16px] font-semibold text-paper"
       >
         {MODES.map((m) => (
           <option key={m} value={m}>

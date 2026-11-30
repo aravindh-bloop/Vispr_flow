@@ -7,14 +7,14 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const styles = {
-  primary: 'bg-accent text-on-bright',
-  secondary: 'bg-panel text-paper border-2 border-paper/40',
-  danger: 'bg-danger text-on-bright',
+  primary: 'bg-saffron text-on-bright shadow-[0_10px_30px_-10px_rgba(255,130,40,0.55)]',
+  secondary: 'glass text-paper',
+  danger: 'bg-danger text-on-bright shadow-[0_10px_30px_-10px_rgba(255,95,82,0.5)]',
   /** Dark text on white — for use on coloured screens (e.g. the red emergency screen). */
   light: 'bg-white text-on-bright border-2 border-ink/20',
 };
 
-const BASE = ['min-h-20', 'rounded-3xl', 'px-8', 'py-4', 'text-[32px]', 'font-bold', 'active:scale-[0.98]', 'disabled:opacity-50'];
+const BASE = ['min-h-20', 'rounded-full', 'px-8', 'py-4', 'text-[30px]', 'font-semibold', 'active:scale-[0.98]', 'disabled:opacity-50'];
 /** Utility groups a caller may override; Tailwind can't resolve two classes of one group by order, so drop the base one. */
 const GROUPS: [RegExp, RegExp][] = [
   [/^px-/, /^px-/],

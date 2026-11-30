@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 // Bundled Noto fonts (OFL-1.1): Tamil and Devanagari render the same on every device, offline too.
+import '@fontsource-variable/inter';
+import '@fontsource/instrument-serif';
 import '@fontsource-variable/noto-sans';
 import '@fontsource-variable/noto-sans-tamil';
 import '@fontsource-variable/noto-sans-devanagari';
