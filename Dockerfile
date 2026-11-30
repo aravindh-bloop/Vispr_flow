@@ -1,5 +1,5 @@
 # ---------- Stage 1: install, build, pre-download the Whisper model ----------
-FROM node:20-slim AS build
+FROM node:26-slim AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ ca-certificates \
  && rm -rf /var/lib/apt/lists/*
@@ -34,7 +34,7 @@ RUN npm run build && npm prune --omit=dev \
            node_modules/onnxruntime-node/bin/napi-v*/win32
 
 # ---------- Stage 2: slim runtime ----------
-FROM node:20-slim
+FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data MODELS_DIR=/models WHISPER_MODEL=Xenova/whisper-small PIPER_VOICES_DIR=/models/piper
 
