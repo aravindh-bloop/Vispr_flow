@@ -308,28 +308,36 @@ server/   Express + TypeScript
 docs/     bandit simulation CSVs, demo video script, pitch deck
 ```
 
-## Credits & licenses
+## Third-party licenses
 
-Vispr Flow's own code is in this repository. No third-party code snippets were copied in. The algorithms below are
-implemented from their published descriptions.
+Vispr Flow's own code is MIT ([LICENSE](LICENSE)). No third-party code snippets were copied in; the algorithms
+below are implemented from their published descriptions. Bundled components keep their own licenses:
 
 | Component | Use | License |
 |---|---|---|
+| [Whisper](https://github.com/openai/whisper) (OpenAI), model [Xenova/whisper-small](https://huggingface.co/Xenova/whisper-small) (ONNX port) | Local speech-to-text | Code MIT; model weights Apache-2.0 |
 | [Transformers.js](https://github.com/huggingface/transformers.js) `@huggingface/transformers` 3.8 | Runs Whisper in Node | Apache-2.0 |
-| [Xenova/whisper-small](https://huggingface.co/Xenova/whisper-small) (ONNX port of OpenAI Whisper small) | Local speech-to-text model | Apache-2.0 |
-| [Piper](https://github.com/OHF-Voice/piper1-gpl) `piper-tts` 1.8 (with onnxruntime, numpy) | Offline text-to-speech, run as a separate process | GPL-3.0 (Piper); MIT / BSD |
-| Piper voice [`ta_IN-google-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/ta/ta_IN/google/medium) (OpenSLR 65) | Tamil voice | CC BY-SA 4.0 |
-| Piper voice [`hi_IN-pratham-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/hi/hi_IN/pratham/medium) (AI4Bharat corpus) | Hindi voice | **CC BY-NC-SA 4.0 (non-commercial)**: for commercial use set `PIPER_VOICE_HI` or a Sarvam key |
-| Piper voice [`en_GB-alba-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alba/medium) | English voice | CC BY 4.0 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) `onnxruntime-node` 1.21 | Model inference | MIT |
-| Express 4, better-sqlite3 11, multer 2, zod 3 | Server, storage, uploads, validation | MIT |
+| sharp 0.35 (transitive, via Transformers.js; pinned by an npm override to the patched release) | Not used at runtime (image processing) | Apache-2.0 |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl) `piper-tts` 1.8 | Offline text-to-speech, **run as a separate process** (`server/piper/worker.py`) over stdin/stdout, not linked into the MIT code | GPL-3.0 |
+| Piper voice [`ta_IN-google-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/ta/ta_IN/google/medium) (dataset OpenSLR 65) | Tamil voice | CC BY-SA 4.0 |
+| Piper voice [`hi_IN-pratham-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/hi/hi_IN/pratham/medium) (AI4Bharat corpus) | Hindi voice | **CC BY-NC-SA 4.0: non-commercial only** |
+| Piper voice [`en_GB-alba-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alba/medium) (Edinburgh datashare 10283/3270) | English voice | CC BY 4.0 |
+| Express 4, better-sqlite3 11, multer 2, zod 4, helmet, express-rate-limit | Server, storage, uploads, validation, security | MIT |
 | React 19, Vite 6, Tailwind CSS 4 | Client | MIT |
 | [Noto Sans, Noto Sans Tamil, Noto Sans Devanagari](https://fonts.google.com/noto) via `@fontsource-variable` 5.3 | Bundled fonts, so Tamil and Hindi render the same on every device, offline | OFL-1.1 |
-| TypeScript 5, Vitest 3, tsx, concurrently | Tooling | Apache-2.0 / MIT |
+| TypeScript 5, Vitest 4, ESLint, Prettier, tsx, concurrently | Tooling (not shipped) | Apache-2.0 / MIT |
 | Marsaglia & Tsang (2000), *A simple method for generating gamma variables* | Beta sampling for Thompson sampling | algorithm |
 | Jaro–Winkler similarity; Thompson (1933) sampling | Decoder / bandit | algorithms |
 | mulberry32 PRNG (Tommy Ettinger) | Seeded, reproducible tests and simulation | public domain |
-| Default chart colour `#338ced` from the dataviz reference palette | Progress charts | — |
+
+**Commercial use.** The Hindi voice is non-commercial. For a commercial deployment either
+1. add a `SARVAM_API_KEY`: speech is then synthesised by [Sarvam](https://docs.sarvam.ai/) (bulbul) under your
+   Sarvam terms, with Piper only as the fallback; or
+2. set `PIPER_VOICE_HI` to a Piper Hindi voice whose `MODEL_CARD` allows commercial use and rebuild the image
+   (`server/scripts/fetch-voices.ts` downloads whatever the variables name).
+
+Check the Tamil (CC BY-SA, share-alike) and English (CC BY, attribution) voice terms the same way.
 
 Cloud services, used only when you add their keys: [Wispr Flow API](https://api-docs.wisprflow.ai/),
 [Gemini API](https://ai.google.dev/gemini-api/docs), [OpenAI API](https://platform.openai.com/docs),
