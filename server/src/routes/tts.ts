@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import { engines } from '../config.js';
 import { log } from '../log.js';
-import { synthesizePiper } from '../tts/piper.js';
-import { synthesize, TtsError } from '../tts/sarvam.js';
+import { speakText } from '../tts/index.js';
+import { TtsError } from '../tts/sarvam.js';
 
 export const ttsRouter = Router();
 
@@ -16,18 +15,7 @@ ttsRouter.post('/tts', async (req, res, next) => {
   const rate = Number(req.body?.rate) || 1;
   const started = Date.now();
   try {
-    let wav: Buffer;
-    let engine = engines.tts;
-    if (engines.tts === 'sarvam') {
-      try {
-        wav = await synthesize(text, lang);
-      } catch (err) {
-        if (err instanceof TtsError && err.status === 400) throw err;
-        log.warn('tts_fallback', { from: 'sarvam', to: 'piper', message: err instanceof Error ? err.message : String(err) });
-        wav = await synthesizePiper(text, lang, rate);
-        engine = 'piper';
-      }
-    } else wav = await synthesizePiper(text, lang, rate);
+    const { wav, engine } = await speakText(text, lang, rate);
     log.info('tts', { engine, lang, chars: text.length, ms: Date.now() - started });
     res.set('X-TTS-Engine', engine).type('audio/wav').send(wav);
   } catch (err) {

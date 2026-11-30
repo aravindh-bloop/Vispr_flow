@@ -13,7 +13,12 @@ export type Health = {
   alerts?: 'sms' | 'whatsapp-link';
   defaultCountryCode?: string;
   localStt: 'ready' | 'loading' | 'unavailable';
+  /** Per pipeline stage: engine in use, why, and any runtime fallback (cloud engine failing → local). */
+  stages?: Record<Stage, StageStatus>;
 };
+
+export type Stage = 'stt' | 'decoder' | 'tts' | 'alerts';
+export type StageStatus = { engine: string; cloud: boolean; reason: string; fallback?: { at: string; reason: string; message: string } };
 
 async function request<T>(url: string, init?: RequestInit, timeoutMs = 10_000): Promise<T> {
   const ctrl = new AbortController();

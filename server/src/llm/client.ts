@@ -8,6 +8,8 @@
  *          text in the output "message" item's "output_text" part; refusals as "refusal" parts.
  * Never throws: any timeout, HTTP error, refusal, block or unparsable output → null (callers fall back).
  */
+import { noteFallback, noteRecovered } from '../engines/status.js';
+import { metrics } from '../metrics.js';
 import { config, type LlmProvider } from '../config.js';
 import { log } from '../log.js';
 
@@ -102,6 +104,12 @@ export function parseOpenAi(body: OpenAiResponse): { text: string } | { error: s
   return text ? { text } : { error: 'no output_text' };
 }
 
+/** The AI decoder failed on a request: the phonetic decoder answers (logged, counted, shown in the banner). */
+function decoderFellBack(reason: string, code: string): void {
+  metrics.fallbacks.inc({ stage: 'decoder', from: 'hybrid', to: 'phonetic', reason: code });
+  noteFallback('decoder', 'hybrid', 'phonetic', reason);
+}
+
 /** JSON from the active provider, or null. Logs provider, model, latency and any failure reason. */
 export async function generateJson(req: JsonRequest, provider: ProviderConfig | null = activeProvider()): Promise<unknown | null> {
   if (!provider) return null;
@@ -114,19 +122,24 @@ export async function generateJson(req: JsonRequest, provider: ProviderConfig | 
     if (!res.ok) {
       const detail = (body as { error?: { message?: string } }).error?.message ?? `HTTP ${res.status}`;
       log.warn('llm_failed', { ...meta, ms: Date.now() - started, status: res.status, reason: detail });
+      decoderFellBack(`HTTP ${res.status}: ${detail}`, res.status === 401 || res.status === 403 ? 'auth' : res.status === 429 ? 'rate_limited' : res.status >= 500 ? 'upstream' : 'bad_request');
       return null;
     }
     const parsed = provider.provider === 'gemini' ? parseGemini(body) : parseOpenAi(body);
     if ('error' in parsed) {
       log.warn('llm_failed', { ...meta, ms: Date.now() - started, reason: parsed.error });
+      decoderFellBack(parsed.error, 'malformed');
       return null;
     }
     const json = JSON.parse(parsed.text) as unknown;
     log.info('llm', { ...meta, ms: Date.now() - started });
+    noteRecovered('decoder');
     return json;
   } catch (err) {
     const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    log.warn('llm_failed', { ...meta, ms: Date.now() - started, reason: timedOut ? `timeout after ${provider.timeoutMs} ms` : String(err) });
+    const reason = timedOut ? `timeout after ${provider.timeoutMs} ms` : err instanceof SyntaxError ? `malformed JSON: ${err.message}` : String(err);
+    log.warn('llm_failed', { ...meta, ms: Date.now() - started, reason });
+    decoderFellBack(reason, timedOut ? 'timeout' : err instanceof SyntaxError ? 'malformed' : 'network');
     return null;
   }
 }

@@ -2,7 +2,9 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VERSION, config, engines, llmModel, missingKeyWarnings } from './config.js';
+import { VERSION, config, engines, llmModel } from './config.js';
+import { resolveEngines } from './engines/resolver.js';
+import { engineStatus } from './engines/status.js';
 import { db } from './db.js';
 import { log } from './log.js';
 import { transcribeRouter } from './routes/transcribe.js';
@@ -14,7 +16,6 @@ import { alertRouter } from './routes/alert.js';
 import { conversationRouter } from './routes/conversation.js';
 import { careRouter } from './routes/care.js';
 import { localModelStatus, warmUp } from './stt/local-whisper.js';
-import { twilioConfigured } from './emergency.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = process.env.CLIENT_DIST ?? path.resolve(here, '../../client/dist');
@@ -32,11 +33,20 @@ app.get('/api/health', (_req, res) => {
       decoder: engines.decoder === 'hybrid' ? `${config.llmProvider}:${llmModel()} + phonetic` : 'phonetic',
       tts: engines.tts === 'sarvam' ? `sarvam:${config.sarvamTtsModel}` : engines.tts === 'piper' ? `piper:${Object.values(config.piperVoices).join(',')}` : 'browser',
     },
-    alerts: twilioConfigured() ? 'sms' : 'whatsapp-link',
+    alerts: engineStatus().stages.alerts.engine,
+    stages: engineStatus().stages,
     defaultCountryCode: config.defaultCountryCode,
     localStt: localModelStatus(),
     db: db.open ? 'ready' : 'closed',
   });
+});
+
+/** Readiness: engines resolved and the local speech model loaded (503 while it is still loading). */
+app.get('/api/ready', (_req, res) => {
+  const status = engineStatus();
+  const stt = localModelStatus();
+  const ready = Boolean(status.resolvedAt) && db.open && (engines.stt === 'wispr' || stt === 'ready');
+  res.status(ready ? 200 : 503).json({ ok: ready, engines: status.stages, resolvedAt: status.resolvedAt, localStt: stt, db: db.open ? 'ready' : 'closed' });
 });
 
 app.use('/api', transcribeRouter);
@@ -76,9 +86,10 @@ app.use((err: Error & { code?: string }, _req: Request, res: Response, _next: Ne
   res.status(500).json({ ok: false, error: 'internal_error' });
 });
 
+// Resolve every stage before taking traffic (≤ 5 s; never fails startup).
+await resolveEngines();
 app.listen(config.port, () => {
   log.info('server_listening', { port: config.port, version: VERSION, engines, localStt: localModelStatus() });
-  for (const w of missingKeyWarnings()) log.warn('engine_fallback', { detail: w });
   warmUp();
   warmUpPiper();
 });

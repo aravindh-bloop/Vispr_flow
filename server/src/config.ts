@@ -12,11 +12,20 @@ export type SttEngine = 'local' | 'wispr';
 export type DecoderEngine = 'phonetic' | 'hybrid';
 export type TtsEngine = 'browser' | 'piper' | 'sarvam';
 
+/**
+ * True for values that mean "not set": empty, or a placeholder copied from .env.example
+ * ("your_wispr_flow_api_key", "your-key-here", "changeme", "<key>", "...", "xxx").
+ */
+export function isPlaceholder(v: string | undefined | null): boolean {
+  const t = (v ?? '').trim();
+  if (!t) return true;
+  return /^your[-_ ]/i.test(t) || /^<.*>$/.test(t) || /^(changeme|change[-_]me|placeholder|todo|replace[-_]?me|x{3,}|\.{3,}|null|undefined)$/i.test(t);
+}
+
 function str(name: string): string | undefined {
   const v = process.env[name]?.trim();
-  // Treat the .env.example placeholders as "not set" so copying the example never breaks boot.
-  if (!v || /^your-.*-here$/i.test(v)) return undefined;
-  return v;
+  // Placeholders count as "not set", so copying .env.example never switches on a cloud engine.
+  return isPlaceholder(v) ? undefined : v;
 }
 
 function validTimezone(tz: string | undefined): string | undefined {
@@ -99,6 +108,12 @@ export const config = {
   twilioTimeoutMs: num('TWILIO_TIMEOUT_MS', 10_000, 1000, 60_000),
   /** Used to turn local caregiver numbers (e.g. 98765 43210) into E.164 / WhatsApp format. */
   defaultCountryCode: (str('DEFAULT_COUNTRY_CODE') ?? '91').replace(/\D/g, '') || '91',
+
+  /**
+   * At startup, check each cloud key with one cheap authenticated request (3 s each, 5 s in total) and use the
+   * local engine for any stage whose key is rejected or unreachable. ENGINE_PING=0 skips the check.
+   */
+  enginePing: !/^(0|false|off|no)$/i.test(str('ENGINE_PING') ?? ''),
 
   /** Used for time-of-day context when the client doesn't send its local time. */
   timezone: validTimezone(str('APP_TIMEZONE')) ?? 'Asia/Kolkata',

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { alertMessage, sendSms, toE164, twilioConfigured, whatsappLink, type Location } from '../emergency.js';
+import { alertMessage, sendSms, smsEnabled, toE164, whatsappLink, type Location } from '../emergency.js';
+import { withFallback } from '../engines/fallback.js';
+import type { AlertResult } from '../engines/types.js';
 import { log } from '../log.js';
 import { repo, localMinutes } from '../services.js';
 
@@ -60,11 +62,23 @@ alertRouter.post('/alert', async (req, res) => {
   let error: string | null = null;
   if (b.cancelled === true) {
     status = 'cancelled';
-  } else if (phone && twilioConfigured()) {
-    const r = await sendSms(phone, message);
-    status = r.ok ? 'sent' : 'simulated';
-    channel = r.ok ? 'sms' : 'whatsapp-link';
-    error = r.ok ? null : r.error;
+  } else if (phone && smsEnabled()) {
+    // SMS, or the WhatsApp link when sending fails (logged, counted, shown in the banner).
+    const r = await withFallback<AlertResult>(
+      'alerts',
+      {
+        name: 'sms',
+        run: async () => {
+          const sent = await sendSms(phone, message);
+          if (!sent.ok) throw Object.assign(new Error(`SMS failed: ${sent.error}`), { code: 'upstream' });
+          return sent;
+        },
+      },
+      { name: 'whatsapp-link', run: async () => ({ ok: false, error: 'sms failed' }) },
+    );
+    status = r.value.ok ? 'sent' : 'simulated';
+    channel = r.value.ok ? 'sms' : 'whatsapp-link';
+    error = r.value.ok ? null : (r.reason ?? r.value.error);
   } else {
     status = 'simulated';
     channel = 'whatsapp-link';

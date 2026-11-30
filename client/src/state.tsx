@@ -51,6 +51,8 @@ function screenFromPath(path: string): Screen {
   return (Object.entries(PATHS).find(([, p]) => p === path)?.[0] as Screen | undefined) ?? 'speak';
 }
 
+/** How often the engine banner re-reads /api/health. */
+const HEALTH_REFRESH_MS = 30_000;
 const PROFILE_KEY = 'vf.profileId';
 const REPLY_KEY = 'vf.replyLang';
 const MODE_KEY = 'vf.uiMode';
@@ -147,14 +149,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    api
-      .health()
-      .then((h) => {
-        setHealth(h);
-        useServerTts(h.engines.tts !== 'browser');
-      })
-      .catch(() => setHealthFailed(true));
+    const load = () =>
+      api
+        .health()
+        .then((h) => {
+          setHealth(h);
+          setHealthFailed(false);
+          useServerTts(h.engines.tts !== 'browser');
+        })
+        .catch(() => setHealthFailed(true));
+    void load();
     void flushQueue(); // anything queued while offline last time
+    // Refresh so a cloud engine failing mid-session (and recovering) shows in the banner.
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, HEALTH_REFRESH_MS);
+    return () => clearInterval(timer);
   }, []);
 
   // Restore the last speaker; no stored speaker → setup.

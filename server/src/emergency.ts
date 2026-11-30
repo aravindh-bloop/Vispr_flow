@@ -2,6 +2,7 @@
  * Emergency alerts. With Twilio configured and a caregiver phone → SMS. Otherwise the alert is recorded as
  * "simulated" and the client offers a WhatsApp click-to-chat link (works with no keys; opens when online).
  */
+import { engineStatus } from './engines/status.js';
 import { config } from './config.js';
 import { log } from './log.js';
 
@@ -62,6 +63,11 @@ export function twilioRequest(to: string, body: string): { url: string; init: Re
       body: form.toString(),
     },
   };
+}
+
+/** True when the resolver enabled SMS (credentials present and not rejected at startup). */
+export function smsEnabled(): boolean {
+  return engineStatus().stages.alerts.engine === 'sms';
 }
 
 /** Sends the SMS. Never throws. */

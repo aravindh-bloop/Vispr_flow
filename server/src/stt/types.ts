@@ -29,7 +29,7 @@ export class SttError extends Error {
   constructor(
     message: string,
     readonly engine: SttEngineName,
-    readonly code: 'timeout' | 'unavailable' | 'bad_audio' | 'upstream' | 'auth',
+    readonly code: 'timeout' | 'unavailable' | 'bad_audio' | 'upstream' | 'auth' | 'rate_limited' | 'malformed' | 'network',
   ) {
     super(message);
   }
