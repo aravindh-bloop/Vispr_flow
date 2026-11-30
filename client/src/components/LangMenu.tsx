@@ -10,7 +10,7 @@ import { useApp } from '../state';
 const MODES: UiMode[] = ['ta', 'en', 'hi', 'tg'];
 
 export function LangMenu() {
-  const { uiMode, setUiMode, langPausedUntil, uiLang } = useApp();
+  const { uiMode, setUiMode, langPausedUntil, uiLang, settings } = useApp();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000);
@@ -33,9 +33,11 @@ export function LangMenu() {
           </option>
         ))}
       </select>
-      <span className="text-[14px] opacity-70" aria-live="polite">
-        {auto ? `🌐 ${autoNative ?? autoEn}` : `✋ ${Math.ceil((langPausedUntil - now) / 60_000)} min`}
-      </span>
+      {settings.autoLanguage && (
+        <span className="text-[14px] opacity-70" aria-live="polite">
+          {auto ? `🌐 ${autoNative ?? autoEn}` : `✋ ${Math.ceil((langPausedUntil - now) / 60_000)} min`}
+        </span>
+      )}
     </label>
   );
 }

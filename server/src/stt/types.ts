@@ -11,8 +11,14 @@ export type SttContext = {
   dictionary: string[];
   sessionId?: string;
   messages: ConversationMessage[];
-  /** Detect the spoken language per utterance (ta/hi/en) instead of forcing languages[0]. */
+  /** Report the detected language (ta/hi/en) of the utterance. */
   detect?: boolean;
+  /**
+   * Decode in this language even when detecting. Whisper's detector misreads Indian-accented Tamil as English
+   * (measured on a real speaker: English 0.82–0.99 for Tamil speech), and decoding Tamil sounds as English gives
+   * English-looking nonsense. The app's selected language is the reliable signal; detection only informs.
+   */
+  forceLang?: string;
 };
 
 export type SttEngineName = 'local-whisper' | 'wispr-flow';

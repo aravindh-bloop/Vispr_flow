@@ -51,3 +51,16 @@ describe('mixed transcripts: English words in English', () => {
     expect(englishLoanwords('தண்ணி வேண்டும்')).toBe('தண்ணி வேண்டும்');
   });
 });
+
+describe('a misheard single word is not spoken', () => {
+  it('shows "didn’t catch that" instead of a nonsense sentence', () => {
+    const s = freshSpeaker();
+    const r = understandText(s, { profileId: s.profileId, heardText: 'பாலைக்காட்டு', localMinutes: AFTERNOON, spokenLang: 'ta', replyLang: 'ta' });
+    expect(r.route).not.toBe('say');
+    expect(r.candidates.some((c) => c.asHeard || c.repairBy === 'rule')).toBe(false);
+  });
+  it('everyday single words still work ("blanket", "போர்வை")', () => {
+    expect(matchIntent('blanket')?.sentence('en')).toBe('Please give me a blanket.');
+    expect(matchIntent('போர்வை')?.sentence('ta')).toBe('போர்வை கொடுங்க.');
+  });
+});

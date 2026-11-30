@@ -144,8 +144,9 @@ rule, the phrase-bank match, the AI safety checks and the save-and-recognise loo
 
 - Per-utterance language from Whisper's language-token probabilities (restricted to ta/hi/en; one shared encoder
   pass). transformers.js 3.x has no Whisper language detection, so this reads the decoder's language logits directly.
-- The UI switches only after 2 confident (≥ 0.7) detections in a row. 4th mode **Tamil + English** (Tanglish
-  labels) after 2 mixed utterances. Manual choice in the top-right pauses switching for 10 minutes.
+- Speech is always **decoded in the selected language**. Automatic switching (2 confident detections in a row;
+  Tamil + English after 2 mixed utterances; manual choice pauses it 10 min) is an **opt-in experimental setting**:
+  on a real speaker, Whisper's detector rated Indian-accented Tamil as English (0.82–0.99), so it is off by default.
 - Mixed = English words in the transcript (Latin, or a curated list of loanwords in Tamil script) or Tamil and
   English scores both ≥ 0.2. Measured on code-switched clips (Tamil voice + English voice): scores 25/71, 52/38.
 - With Wispr Flow: the speaker's languages are sent and Flow handles code-mixing.

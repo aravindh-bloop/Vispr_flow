@@ -178,10 +178,11 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
       }
       setView({ k: 'thinking' });
       try {
-        // Language is detected per utterance (ta/hi/en); the app switches only after 2 confident detections in a row.
-        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: ['auto'] });
-        const spoken = stt.detected?.lang ?? uiLang;
-        if (stt.detected && !embedded) noteDetection(stt.detected);
+        // Always decode in the selected language: Whisper's detector misreads Indian-accented Tamil as English.
+        // Detection is still reported (Tamil + English mixing, and the optional auto-switch).
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: [uiLang], detect: true });
+        const spoken = uiLang;
+        if (stt.detected && !embedded && settings.autoLanguage) noteDetection(stt.detected);
         setView({ k: 'thinking', heard: stt.text });
         const raw = stt.rawText ?? stt.text;
         const res = await api.understandText({ text: raw, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang, spokenLang: spoken });
@@ -194,7 +195,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
         toRetry(null, network);
       }
     });
-  }, [rec, profile, sessionId, handle, toRetry, uiLang, replyLang, noteDetection, embedded]);
+  }, [rec, profile, sessionId, handle, toRetry, uiLang, replyLang, noteDetection, embedded, settings.autoLanguage]);
 
   // Pick: softly read the options, then cycle the highlight and listen for the speaker's "yes".
   const pickKey = view.k === 'pick' ? `${view.res.utteranceId}-${view.afterReject}` : null;

@@ -184,6 +184,12 @@ export default function Settings() {
             onChange={(v) => updateSettings({ autoListen: v })}
           />
           <Toggle
+            label="Switch language automatically (experimental)"
+            help="Change the app's language from what it hears. Off by default: speech detection often mistakes accented Tamil for English. The selector in the top-right corner always works."
+            on={settings.autoLanguage}
+            onChange={(v) => updateSettings({ autoLanguage: v })}
+          />
+          <Toggle
             label="Meal & medicine reminders"
             help="At each routine time, say it and ask “Taken? / Later / Skip”. Only while the app is open."
             on={settings.reminders}

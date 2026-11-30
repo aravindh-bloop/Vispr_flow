@@ -197,12 +197,9 @@ export function ruleRepair(heard: string, lang: RepairLang): RepairResult | null
     if (core.length === 2 && core[1] === 'me' && !has(EN_VERBS, core[0]) && !has(INTERJECTIONS.en, core[0]) && !has(FUNCTION_WORDS.en, core[0])) {
       return { sentence: `Please give me ${withArticle(core[0])}${time ? ` ${time}` : ''}.`, rule: 'en:noun-me' };
     }
-    // bare word → "I need <noun>" / "I want to <verb>"
-    if (core.length === 1 && !has(INTERJECTIONS.en, core[0]) && !has(FUNCTION_WORDS.en, core[0])) {
-      return has(EN_VERBS, core[0])
-        ? { sentence: `I want to ${core[0]}${time ? ` ${time}` : ''}.`, rule: 'en:bare-verb' }
-        : { sentence: `I need ${withArticle(core[0])}${time ? ` ${time}` : ''}.`, rule: 'en:bare-noun' };
-    }
+    // bare known verb → "I want to <verb>". (No "I need <word>" for unknown single words: a misheard word would
+    // become a confident nonsense request. Everyday nouns are handled by intents.ts.)
+    if (core.length === 1 && has(EN_VERBS, core[0])) return { sentence: `I want to ${core[0]}${time ? ` ${time}` : ''}.`, rule: 'en:bare-verb' };
     return null;
   }
 
@@ -218,11 +215,8 @@ export function ruleRepair(heard: string, lang: RepairLang): RepairResult | null
       const n = core[0] === 'எனக்கு' ? core[1] : core[0];
       if (!has(INTERJECTIONS.ta, n) && !has(FUNCTION_WORDS.ta, n) && !TA_WANT[n]) return { sentence: `தயவுசெய்து எனக்கு ${now}${n} கொடுங்க.`, rule: 'ta:noun-me' };
     }
-    // bare word → "எனக்கு <noun> வேணும்" / "நான் <verb>-ணும்"
-    if (core.length === 1 && !has(INTERJECTIONS.ta, core[0]) && !has(FUNCTION_WORDS.ta, core[0])) {
-      const v = TA_WANT[core[0]];
-      return v ? { sentence: `நான் ${now}${v}.`, rule: 'ta:bare-verb' } : { sentence: `எனக்கு ${now}${core[0]} வேணும்.`, rule: 'ta:bare-noun' };
-    }
+    // bare known verb → "நான் <verb>-ணும்" (unknown single words are not turned into requests)
+    if (core.length === 1 && TA_WANT[core[0]]) return { sentence: `நான் ${now}${TA_WANT[core[0]]}.`, rule: 'ta:bare-verb' };
     return null;
   }
 
@@ -239,11 +233,8 @@ export function ruleRepair(heard: string, lang: RepairLang): RepairResult | null
     const n = core[0] === 'मुझे' ? core[1] : core[0];
     if (!has(INTERJECTIONS.hi, n) && !has(FUNCTION_WORDS.hi, n) && !HI_INFINITIVE[n]) return { sentence: `कृपया मुझे ${now}${n} दीजिए।`, rule: 'hi:noun-me' };
   }
-  // bare word → "मुझे <noun> चाहिए" / "मुझे <verb>ना है"
-  if (core.length === 1 && !has(INTERJECTIONS.hi, core[0]) && !has(FUNCTION_WORDS.hi, core[0])) {
-    const v = HI_INFINITIVE[core[0]];
-    return v ? { sentence: `मुझे ${now}${v} है।`, rule: 'hi:bare-verb' } : { sentence: `मुझे ${now}${core[0]} चाहिए।`, rule: 'hi:bare-noun' };
-  }
+  // bare known verb → "मुझे <verb>ना है" (unknown single words are not turned into requests)
+  if (core.length === 1 && HI_INFINITIVE[core[0]]) return { sentence: `मुझे ${now}${HI_INFINITIVE[core[0]]} है।`, rule: 'hi:bare-verb' };
   return null;
 }
 

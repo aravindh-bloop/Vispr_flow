@@ -109,6 +109,9 @@ export function wordCount(text: string): number {
 /** Decide whether to speak the transcript itself. Emergencies always keep their phrase on card 1. */
 export function routeAsHeard(route: Route, topConfidence: number, heardText: string, emergency: boolean): boolean {
   if (emergency || route === 'speak' || topConfidence >= AS_HEARD.PHRASE_WINS || !clearSpeech(heardText)) return false;
+  // A single word that matched no phrase, intent or rule is most likely misheard: show "didn't catch that"
+  // instead of speaking it.
+  if (wordCount(heardText) < 2) return false;
   if (route === 'retry') return true;
   // 'pick' on a full sentence: the speaker's own words, unless a phrase is a fairly good match (then: cards).
   return wordCount(heardText) >= AS_HEARD.SENTENCE_WORDS && topConfidence < AS_HEARD.SENTENCE_OVER_CARDS_MAX;

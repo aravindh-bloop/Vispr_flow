@@ -25,8 +25,10 @@ export type Settings = {
   theme: 'dark' | 'light';
   /** Whole-interface size: 1 = default (text ≥ 28 px), up to 1.3. */
   textScale: 1 | 1.15 | 1.3;
-  /** Meal and medicine reminders from the routine (spoken once, then a card until answered). */
+  /** Meal and medicine reminders from the routine (a card until answered). */
   reminders: boolean;
+  /** Experimental: switch the app language from what is heard. Off by default — detection misreads accented Tamil. */
+  autoLanguage: boolean;
 };
 
 /** Theme and size live on <html> so every screen (and the error fallback) follows them. */
@@ -37,7 +39,7 @@ export function applyLook(s: Pick<Settings, 'theme' | 'textScale'>): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'light' ? '#ffffff' : '#0b0f14');
 }
 const SETTINGS_KEY = 'vf.settings';
-const DEFAULT_SETTINGS: Settings = { autoListen: false, showReasoning: false, theme: 'dark', textScale: 1, reminders: true };
+const DEFAULT_SETTINGS: Settings = { autoListen: false, showReasoning: false, theme: 'dark', textScale: 1, reminders: true, autoLanguage: false };
 export function loadSettings(): Settings {
   try {
     return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };

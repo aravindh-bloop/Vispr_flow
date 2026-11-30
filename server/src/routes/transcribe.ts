@@ -23,11 +23,14 @@ transcribeRouter.post('/transcribe', upload.single('audio'), async (req, res, ne
   const lang = typeof req.body.lang === 'string' && req.body.lang ? req.body.lang.split(',') : undefined;
 
   try {
+    // lang=auto: detect and decode in the detected language. lang=ta&detect=1: decode in Tamil, report detection.
     const auto = lang?.[0] === 'auto';
-    const ctx = { ...buildSttContext(profileId, sessionId, auto ? undefined : lang), detect: auto };
+    const detect = auto || req.body.detect === '1' || req.body.detect === 'true';
+    const ctx = { ...buildSttContext(profileId, sessionId, auto ? undefined : lang), detect, forceLang: auto ? undefined : lang?.[0] };
     const r = await transcribe(new Uint8Array(req.file.buffer), ctx);
     // Tamil speech: English loanwords shown in English (display); `rawText` is what the decoder should use.
-    const display = r.detected?.lang === 'ta' ? englishLoanwords(r.text) : r.text;
+    const decodedTamil = (auto ? r.detected?.lang : lang?.[0]) === 'ta';
+    const display = decodedTamil ? englishLoanwords(r.text) : r.text;
     res.json({ ok: true, text: display, rawText: r.text, engine: r.engine, ms: r.ms, fellBack: r.fellBack, detected: r.detected ?? null });
   } catch (err) {
     if (err instanceof WavError) return res.status(400).json({ ok: false, error: 'bad_audio', detail: err.message });

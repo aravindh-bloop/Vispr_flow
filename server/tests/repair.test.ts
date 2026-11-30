@@ -12,10 +12,9 @@ describe('keyless repair rules — English', () => {
     expect(say('en', 'coffee me')).toBe('Please give me coffee.');
     expect(say('en', 'blanket me')).toBe('Please give me a blanket.');
   });
-  it('bare noun → "I need <noun>"; bare verb → "I want to <verb>"', () => {
-    expect(say('en', 'blanket')).toBe('I need a blanket.');
-    expect(say('en', 'water')).toBe('I need water.');
+  it('bare known verb → "I want to <verb>"; an unknown single word is not turned into a request', () => {
     expect(say('en', 'sleep')).toBe('I want to sleep.');
+    expect(say('en', 'falakatu')).toBeNull(); // a mishearing must not become "I need a falakatu"
   });
   it('leaves answers, feelings, symptoms, verbs-with-me and long sentences alone', () => {
     expect(say('en', 'yes')).toBeNull();
@@ -29,9 +28,9 @@ describe('keyless repair rules — English', () => {
 describe('keyless repair rules — Tamil', () => {
   it('"நான் <verb> இப்போ" → want-form with the time kept', () => expect(say('ta', 'நான் தூங்கு இப்போ')).toBe('நான் இப்போ தூங்கணும்.'));
   it('"<noun> எனக்கு" → polite request', () => expect(say('ta', 'காபி எனக்கு')).toBe('தயவுசெய்து எனக்கு காபி கொடுங்க.'));
-  it('bare noun → "எனக்கு <noun> வேணும்"; bare verb → want-form', () => {
-    expect(say('ta', 'போர்வை')).toBe('எனக்கு போர்வை வேணும்.');
+  it('bare known verb → want-form; an unknown single word is not turned into a request', () => {
     expect(say('ta', 'குடி')).toBe('நான் குடிக்கணும்.');
+    expect(say('ta', 'பாலைக்காட்டு')).toBeNull();
   });
   it('leaves answers and symptoms alone', () => {
     expect(say('ta', 'ஆமா')).toBeNull();
@@ -42,9 +41,9 @@ describe('keyless repair rules — Tamil', () => {
 describe('keyless repair rules — Hindi (gender-neutral)', () => {
   it('"मैं <verb> अभी" → "मुझे अभी <verb>ना है"', () => expect(say('hi', 'मैं सो अभी')).toBe('मुझे अभी सोना है।'));
   it('"<noun> मुझे" → polite request', () => expect(say('hi', 'चाय मुझे')).toBe('कृपया मुझे चाय दीजिए।'));
-  it('bare noun → "मुझे <noun> चाहिए"; bare verb → "मुझे <verb>ना है"', () => {
-    expect(say('hi', 'कंबल')).toBe('मुझे कंबल चाहिए।');
+  it('bare known verb → "मुझे <verb>ना है"; an unknown single word is not turned into a request', () => {
     expect(say('hi', 'सो')).toBe('मुझे सोना है।');
+    expect(say('hi', 'कलाकट')).toBeNull();
   });
   it('leaves answers and symptoms alone', () => {
     expect(say('hi', 'हाँ')).toBeNull();

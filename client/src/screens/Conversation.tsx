@@ -59,10 +59,10 @@ export default function Conversation() {
       const key = `t${Date.now()}`;
       setTurns((x) => [...x, { key, who: 'them', text: '…', pending: true }]);
       try {
-        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: ['auto'] });
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: [theirLang] });
         const text = stt.text.trim();
         if (!text) return setTurns((x) => x.filter((y) => y.key !== key));
-        const lang = stt.detected?.lang ?? theirLang;
+        const lang = theirLang;
         const saved = await api.turn({ sessionId, profileId: profile.id, role: 'listener', text, lang, translateTo: uiLang });
         setTurns((x) => x.map((y) => (y.key === key ? { key, who: 'them', text, translation: saved.translation } : y)));
       } catch {
@@ -81,9 +81,9 @@ export default function Conversation() {
       }
       setNote(null);
       try {
-        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: ['auto'] });
+        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: [uiLang] });
         const res = await api.understandText({
-          text: stt.rawText ?? stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang: theirLang, spokenLang: stt.detected?.lang ?? uiLang,
+          text: stt.rawText ?? stt.text, profileId: profile.id, sessionId, sttEngine: stt.engine, replyLang: theirLang, spokenLang: uiLang,
         });
         if (res.emergency) {
           go('triage', { res });
@@ -98,7 +98,7 @@ export default function Conversation() {
         setTurns((x) => [...x, { key: `m${Date.now()}`, who: 'me', text, heard: stt.text !== text ? stt.text : undefined }]);
         void api.turn({ sessionId, profileId: profile.id, role: 'speaker', text }).catch(() => undefined);
         void api.feedback({ utteranceId: res.utteranceId, phraseId: res.candidates[0]?.phraseId ?? null, outcome: 'spoken_auto' }).catch(() => undefined);
-        await speak(text, res.candidates[0]?.asHeard ? stt.detected?.lang ?? uiLang : theirLang, { volume: 1 });
+        await speak(text, res.candidates[0]?.asHeard ? uiLang : theirLang, { volume: 1 });
       } catch {
         setNote(t('serverDown', uiLang)[0] ?? t('serverDown', uiLang)[1]);
       } finally {
