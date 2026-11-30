@@ -3,6 +3,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { requestId } from './http/context.js';
 import { securityHeaders } from './http/security.js';
 import { HttpError } from './http/upload.js';
+import { captureError } from './error-tracking.js';
+import { metrics, renderMetrics, since } from './metrics.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { VERSION, config, engines, llmModel } from './config.js';
@@ -25,6 +27,21 @@ app.disable('x-powered-by');
 if (config.trustProxy) app.set('trust proxy', /^\d+$/.test(config.trustProxy) ? Number(config.trustProxy) : config.trustProxy);
 app.use(requestId);
 app.use(securityHeaders);
+
+// Access log + request metrics. The route label is the matched pattern (/api/phrases/:id), never the raw URL.
+app.use((req, res, next) => {
+  const started = Date.now();
+  res.on('finish', () => {
+    // req.path is rewritten inside mounted routers; originalUrl is what the client asked for.
+    if (!req.originalUrl.startsWith('/api/')) return;
+    const route = req.route ? `${req.baseUrl}${String(req.route.path)}` : 'unmatched';
+    metrics.requests.inc({ method: req.method, route, status: String(res.statusCode) });
+    metrics.requestSeconds.observe({ method: req.method, route }, since(started));
+    const quiet = route === '/api/health' || route === '/api/ready' || route === '/api/metrics';
+    log[quiet ? 'debug' : 'info']('http', { method: req.method, route, status: res.statusCode, ms: Date.now() - started });
+  });
+  next();
+});
 // JSON bodies: 100 KB by default; a backup restore may be larger.
 const jsonSmall = express.json({ limit: config.maxJsonBytes });
 const jsonBackup = express.json({ limit: config.maxBackupBytes });
@@ -54,6 +71,11 @@ app.get('/api/ready', (_req, res) => {
   const stt = localModelStatus();
   const ready = Boolean(status.resolvedAt) && db.open && (engines.stt === 'wispr' || stt === 'ready');
   res.status(ready ? 200 : 503).json({ ok: ready, engines: status.stages, resolvedAt: status.resolvedAt, localStt: stt, db: db.open ? 'ready' : 'closed' });
+});
+
+/** Prometheus metrics: request counts and latency, per-stage latency, engine fallbacks, errors. */
+app.get('/api/metrics', (_req, res) => {
+  res.type('text/plain; version=0.0.4').send(renderMetrics());
 });
 
 app.use('/api', transcribeRouter);
@@ -94,12 +116,16 @@ if (fs.existsSync(clientDist)) {
 app.use((err: Error & { code?: string; type?: string; status?: number }, req: Request, res: Response, next: NextFunction) => {
   if (res.headersSent) return next(err);
   const requestId = res.locals.requestId as string | undefined;
-  const send = (status: number, error: string, detail?: string) => res.status(status).json({ ok: false, error, ...(detail ? { detail } : {}), requestId });
+  const send = (status: number, error: string, detail?: string) => {
+    metrics.errors.inc({ kind: error });
+    return res.status(status).json({ ok: false, error, ...(detail ? { detail } : {}), requestId });
+  };
   if (err instanceof HttpError) return send(err.status, err.code, err.message);
   if (err.code === 'LIMIT_FILE_SIZE') return send(413, 'audio_too_large', `audio must be at most ${Math.round(config.maxAudioBytes / 1048576)} MB`);
   if (err.code?.startsWith('LIMIT_')) return send(400, 'bad_upload', err.message);
   if (err.type === 'entity.too.large') return send(413, 'payload_too_large', 'request body is too large');
   if (err.type === 'entity.parse.failed') return send(400, 'bad_json', 'request body is not valid JSON');
   log.error('unhandled', { path: req.path, method: req.method, message: err.message, stack: err.stack });
+  captureError(err, { route: req.path, requestId: requestId ?? '' });
   send(500, 'internal_error', 'Something went wrong on the server. Quote the request ID if you report it.');
 });

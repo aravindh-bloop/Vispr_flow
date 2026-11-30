@@ -1,3 +1,4 @@
+import { metrics } from '../metrics.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
@@ -43,6 +44,7 @@ const WINDOW_S = 28;
  */
 async function detectAndTranscribe(asr: AsrPipeline, audio: Float32Array, seconds: number, forceLang?: SpokenLang) {
   const { Tensor } = await import('@huggingface/transformers');
+  const started = Date.now();
   const model = asr.model;
   const gc = model.generation_config;
   const { input_features } = await asr.processor(audio);
@@ -56,6 +58,8 @@ async function detectAndTranscribe(asr: AsrPipeline, audio: Float32Array, second
   const scores = Object.fromEntries(DETECT_LANGS.map((l) => [l, row[gc.lang_to_id[`<|${l}|>`]]])) as Record<SpokenLang, number>;
   const probs = restrictProbs(scores, DETECT_LANGS);
   const lang = forceLang ?? DETECT_LANGS.reduce((a, b) => (probs[b] > probs[a] ? b : a));
+  // Encoder pass + one decoder step (shared with the transcription that follows).
+  const detectMs = Date.now() - started;
   let text: string;
   if (seconds <= WINDOW_S) {
     const ids = await model.generate({ inputs: input_features, encoder_outputs, language: WHISPER_LANG[lang], task: 'transcribe', max_new_tokens: maxTokens(seconds) });
@@ -64,7 +68,7 @@ async function detectAndTranscribe(asr: AsrPipeline, audio: Float32Array, second
     const out = await asr(audio, { language: WHISPER_LANG[lang], task: 'transcribe', chunk_length_s: 30, stride_length_s: 5, max_new_tokens: maxTokens(seconds) });
     text = Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text;
   }
-  return { text, probs };
+  return { text, probs, detectMs };
 }
 
 let loading: Promise<AsrPipeline> | null = null;
@@ -152,10 +156,11 @@ export async function transcribeLocal(wav: ParsedWav, ctx: SttContext): Promise<
     const job = queue.then(runDetect, runDetect);
     queue = job.catch(() => undefined);
     try {
-      const { text: raw, probs } = await withTimeout(job, TIMEOUT_MS);
+      const { text: raw, probs, detectMs } = await withTimeout(job, TIMEOUT_MS);
       const text = collapseRepeats(clean(raw));
       const detected = detection(probs, text);
-      log.info('language_detected', { lang: detected.lang, prob: detected.prob, mixed: detected.mixed, decodedIn: forced ?? detected.lang });
+      metrics.stageSeconds.observe({ stage: 'lang_detect', engine: 'local-whisper' }, detectMs / 1000);
+      log.info('language_detected', { lang: detected.lang, prob: detected.prob, mixed: detected.mixed, decodedIn: forced ?? detected.lang, detectMs });
       return { text, engine: 'local-whisper', ms: Date.now() - started, detected };
     } catch (err) {
       if (err instanceof SttError) throw err;

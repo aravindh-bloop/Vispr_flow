@@ -4,6 +4,10 @@
  * falls back to the browser's voices.
  */
 import fs from 'node:fs';
+
+/** Same JSON-lines format as src/log.ts (this runs at image build time, before the server source is copied). */
+const log = (event: string, fields: Record<string, unknown> = {}) =>
+  process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), level: 'info', event, ...fields })}\n`);
 import path from 'node:path';
 
 const dir = process.env.PIPER_VOICES_DIR ?? path.join(process.env.MODELS_DIR ?? '/models', 'piper');
@@ -29,6 +33,6 @@ for (const v of voices) {
     const res = await fetch(`${base}/${repoPath(v)}${ext}`);
     if (!res.ok) throw new Error(`${v}${ext}: HTTP ${res.status}`);
     fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
-    console.log(`${v}${ext} ${(fs.statSync(file).size / 1e6).toFixed(1)} MB in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    log('voice_file_ready', { voice: v, file: `${v}${ext}`, mb: Number((fs.statSync(file).size / 1e6).toFixed(1)), seconds: Number(((Date.now() - started) / 1000).toFixed(1)) });
   }
 }

@@ -176,3 +176,46 @@ describe('central error handler', () => {
     }
   });
 });
+
+describe('observability endpoints', () => {
+  it('/api/health is liveness; /api/ready reports engines and the model', async () => {
+    const h = (await (await fetch(`${base}/api/health`)).json()) as { ok: boolean; stages: Record<string, { engine: string; reason: string }> };
+    expect(h.ok).toBe(true);
+    expect(h.stages.stt).toMatchObject({ engine: 'local-whisper' });
+    const r = await fetch(`${base}/api/ready`);
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as { localStt: string }).localStt).toBe('ready');
+  });
+  it('/api/metrics: Prometheus text with request counts, latency histograms per route and stage, errors', async () => {
+    await upload('/api/transcribe', wav());
+    const text = await (await fetch(`${base}/api/metrics`)).text();
+    expect(text).toContain('# TYPE vispr_http_requests_total counter');
+    expect(text).toMatch(/vispr_http_requests_total\{method="POST",route="\/api\/transcribe",status="200"\} \d+/);
+    expect(text).toMatch(/vispr_http_request_duration_seconds_bucket\{method="POST",route="\/api\/tts",le="\+Inf"\} \d+/);
+    expect(text).toMatch(/vispr_stage_duration_seconds_count\{engine="local-whisper",stage="stt"\} \d+/);
+    expect(text).toMatch(/vispr_stage_duration_seconds_count\{engine="piper",stage="tts"\} \d+/);
+    expect(text).toMatch(/vispr_errors_total\{kind="rate_limited",route="alert"\} 1/);
+    expect(text).toMatch(/vispr_errors_total\{kind="internal_error"\} 1/);
+    // Route labels are patterns, never raw IDs (bounded cardinality).
+    expect(text).toContain('route="/api/profile/:id"');
+    expect(text).not.toContain('route="/api/profile/999999"');
+  });
+});
+
+describe('structured logs', () => {
+  it('JSON lines with level, event and the request ID; LOG_LEVEL filters debug', async () => {
+    const { sink } = await import('../src/log');
+    const lines: string[] = [];
+    const orig = sink.write;
+    sink.write = (_level, line) => void lines.push(line);
+    try {
+      await fetch(`${base}/api/profile/999999/backup`, { headers: { 'x-request-id': 'log-test-1' } });
+    } finally {
+      sink.write = orig;
+    }
+    const http = lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.event === 'http');
+    expect(http).toMatchObject({ level: 'info', requestId: 'log-test-1', route: '/api/profile/:id/backup', status: 404 });
+    expect(typeof http?.ms).toBe('number');
+    expect(lines.some((l) => l.includes('"level":"debug"'))).toBe(false);
+  });
+});

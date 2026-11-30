@@ -7,6 +7,7 @@ import { WavError } from '../audio/wav.js';
 import type { Outcome } from '../decoder/types.js';
 import { applyFeedback, FeedbackError } from '../learning.js';
 import { log } from '../log.js';
+import { metrics } from '../metrics.js';
 import { arms, localMinutes, repo } from '../services.js';
 import { buildSttContext } from '../stt/context.js';
 import { transcribe } from '../stt/index.js';
@@ -26,6 +27,8 @@ const UnderstandBody = z.object({
   spokenLang: OptLang,
   replyLang: OptLang,
   localTime: OptHHMM,
+  /** How long the speaker spoke (client recorder), for per-stage latency. */
+  recordMs: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).max(600_000).optional()),
 });
 
 const FeedbackBody = z.object({
@@ -66,7 +69,10 @@ understandRouter.post('/understand', limits.understand, audioUpload, async (req,
     }
     const llm = engines.decoder === 'hybrid' ? llmDecode : null;
     const r = await understand({ repo, arms, llm, repairer: llm ? llmRepair : null }, { profileId, heardText, sessionId, localMinutes: localMinutes(b.localTime), sttEngine, replyLang, spokenLang });
+    metrics.stageSeconds.observe({ stage: 'decode', engine: r.decoderEngine }, r.decodeMs / 1000);
+    if (b.recordMs !== undefined) metrics.stageSeconds.observe({ stage: 'record', engine: 'browser' }, b.recordMs / 1000);
     log.info('understand', {
+      recordMs: b.recordMs,
       utteranceId: r.utteranceId, sttEngine, sttMs, decoder: r.decoderEngine, decodeMs: r.decodeMs,
       route: r.route, top: r.candidates[0]?.meaningEn, confidence: r.candidates[0]?.confidence, emergency: r.emergency,
       contextKey: r.bandit?.contextKey,

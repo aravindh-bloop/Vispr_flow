@@ -159,7 +159,7 @@ export type TranscribeResponse = {
 };
 
 /** lang: decode in this language. detect: also report the detected language (it never changes decoding). */
-export type TranscribeArgs = { audio: Blob; profileId?: number; sessionId?: string; lang?: string[]; detect?: boolean };
+export type TranscribeArgs = { audio: Blob; profileId?: number; sessionId?: string; lang?: string[]; detect?: boolean; recordMs?: number };
 
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -199,13 +199,14 @@ export const api = {
   backupUrl: (profileId: number) => `/api/profile/${profileId}/backup`,
   importProfile: (backup: unknown) => request<{ ok: boolean; profile: Profile; detail?: string }>('/api/profile/import', json(backup), 30_000),
   health: () => request<Health>('/api/health'),
-  transcribe: ({ audio, profileId, sessionId, lang, detect }: TranscribeArgs) => {
+  transcribe: ({ audio, profileId, sessionId, lang, detect, recordMs }: TranscribeArgs) => {
     const form = new FormData();
     form.append('audio', audio, 'speech.wav');
     if (profileId) form.append('profileId', String(profileId));
     if (sessionId) form.append('sessionId', sessionId);
     if (lang?.length) form.append('lang', lang.join(','));
     if (detect) form.append('detect', '1');
+    if (recordMs !== undefined) form.append('recordMs', String(Math.round(recordMs)));
     // Local Whisper on CPU can take a while on long utterances; the server caps it at 45 s.
     return request<TranscribeResponse>('/api/transcribe', { method: 'POST', body: form }, 60_000);
   },

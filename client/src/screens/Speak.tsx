@@ -180,7 +180,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
       try {
         // Always decode in the selected language: Whisper's detector misreads Indian-accented Tamil as English.
         // Detection is still reported (Tamil + English mixing, and the optional auto-switch).
-        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, sessionId, lang: [uiLang], detect: true });
+        const stt = await api.transcribe({ audio: r.wav, recordMs: r.durationMs, profileId: profile.id, sessionId, lang: [uiLang], detect: true });
         const spoken = uiLang;
         if (stt.detected && !embedded && settings.autoLanguage) noteDetection(stt.detected);
         setView({ k: 'thinking', heard: stt.text });
@@ -244,7 +244,7 @@ export default function Speak({ embedded = false, onSaid, ttsVolume = 1, outLang
     careRec.onResult(async (r) => {
       if (!profile || !r.speechDetected) return;
       try {
-        const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, lang: [replyLang] });
+        const stt = await api.transcribe({ audio: r.wav, recordMs: r.durationMs, profileId: profile.id, lang: [replyLang] });
         setCaregiverText(stt.text);
       } catch {
         // typing still works
