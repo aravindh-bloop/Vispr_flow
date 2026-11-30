@@ -246,3 +246,15 @@ is not dysarthric speech**: it shows relative model quality, not real-world accu
 3. Confirm the deck's launch plan, and whether to add a "Built by voice" line.
 4. Record the demo video (`docs/demo-script.md`), upload it, and submit the repo URL, video and `docs/deck.pdf`
    (deadline 30 Nov, 11:59 pm IST).
+
+## Hardening pass (2026-11-30)
+
+What changed, and how each piece was built (details in [ARCHITECTURE.md](ARCHITECTURE.md), measurements in
+[EVALUATION.md](EVALUATION.md), changes in [../CHANGELOG.md](../CHANGELOG.md)):
+
+- **Dual pipeline:** `engines/resolver.ts` checks each key once at startup; `engines/fallback.ts` answers with the local engine when a cloud call fails; `engines/status.ts` feeds `/api/health` and the banner.
+- **Security:** helmet CSP, express-rate-limit, multer caps, zod schemas, an admin guard, request IDs (AsyncLocalStorage).
+- **Config:** one zod-validated module; a test keeps code, `.env.example` and the README in sync.
+- **Observability:** JSON logger, Prometheus metrics, per-stage latency, optional Sentry.
+- **Quality:** ESLint + Prettier, decision pipeline split into pure steps, versioned SQL migrations (verified on a copy of a live database).
+- **Infra:** non-root image, healthchecks, TTS LRU cache, dependency-free load test, GitHub Actions CI.

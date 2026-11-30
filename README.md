@@ -1,7 +1,7 @@
 # Vispr Flow
 
 [![CI](https://github.com/aravindh-bloop/Vispr_flow/actions/workflows/ci.yml/badge.svg)](https://github.com/aravindh-bloop/Vispr_flow/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-316%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-318%20passing-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage%20(server%20lines)-74.9%25-yellowgreen)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -11,39 +11,50 @@ the listener, in the listener's language. It learns each speaker's own speech fr
 
 *Scaler × Wispr Flow "India Runs on Voice", Round 2. Theme: **Everyday access for all**.*
 
-## Run it
+## Quickstart (60 seconds)
 
 ```bash
-docker compose up
+git clone https://github.com/aravindh-bloop/Vispr_flow.git && cd Vispr_flow
+docker compose up          # no keys, no .env needed
 ```
 
-Open **http://localhost:3000**. **No keys needed.** With no `.env`, everything runs on the local engine inside the
-container: Whisper speech recognition, our phonetic decoder, and offline neural voices (Piper) for Tamil, Hindi and
-English. Nothing needs installing on the computer or phone. Keys are optional upgrades (see [Optional keys](#optional-keys)).
+Open **http://localhost:3000**. The first build takes about 8 minutes (it downloads Whisper-small ~240 MB and three
+Piper voices ~195 MB once); after that it starts in seconds and works offline. The image is 1.2 GB unpacked (0.70 GB
+compressed). Everything runs on the local engine: Whisper speech recognition, our phonetic decoder, offline neural
+voices. Keys are optional upgrades (see [Configuration](#configuration)).
 
-The first `docker compose up` builds the image and downloads the models once (Whisper-small ~240 MB, three voices
-~195 MB, the Piper runtime), which takes a few minutes; the image is about 1.8 GB. After that, start-up takes
-seconds and works offline.
+Microphones need `localhost` or HTTPS. For a phone, see [Using a phone](#using-a-phone).
 
-## Try it in 60 seconds
+## Try saying
 
-1. Tap **▶ Load demo speaker (Murugan)**. He comes with 15 slurred forms his wife Lakshmi has already confirmed,
-   plus about 10 days of *synthetic* history (see [Demo data](#demo-data)).
-2. Tap the big yellow button and say **"thanni venum"** (*I want water*) slowly, pausing if you like. It waits through
-   pauses and stops 4 s after you finish. Murugan's slurred *"tha nni"* is already learned, so it is **spoken aloud
-   in Tamil** with ✓ / ✗ buttons.
-3. Say something it is less sure of, such as **"saapaadu"** (*food*), **"aama"** (*yes*) or **"illa"** (*no*). You
-   get **three big cards**. Pick the right one: it is spoken and learned.
-4. Say the same thing again. The confidence rises; once it crosses 80% it is spoken straight away, with a toast such
-   as *"Understood faster than last time: 72% → 84%"*.
-5. Say a whole sentence that isn't a saved phrase, such as **"நான் சாப்பிட போகிறேன்"** or **"I am going to eat
-   now"**. It is **said aloud as heard** in the language you spoke, with ✓ / ✗. Confirming ✓ saves it as one of
-   Murugan's phrases.
-6. Switch the language toggle to **English** or **हिंदी**. The whole Speak screen changes language, Whisper listens
-   in that language, and the voice answers in it. *"I want water"* or *"पानी चाहिए"* is understood as the same
-   phrase as *"தண்ணி வேணும்"*.
-7. Try **"vali"** (*pain*): the emergency countdown starts, with a giant CANCEL. Then open **Tiles**,
-   **Conversation** and **Progress** from the bottom bar, or **🎓 Train my voice** on the home screen.
+Tap **▶ Load demo speaker (Murugan)**, tap the big yellow button and try (also listed in the app under 💡 *Try saying…*):
+
+| Say | You get |
+|---|---|
+| **"sleep me"** | *"I want to sleep."* (broken English made a full sentence) |
+| **"thanni venum please"** | *"தண்ணி வேணும்."* (Tamil + English mixed) |
+| **"coffee me"** | *"I would like some coffee, please."* |
+| **"நான் தூங்கு இப்போ"** | *"நான் இப்போ தூங்கணும்."* |
+| **"मैं सो अभी"** | *"मुझे अभी सोना है।"* |
+| **"thanni venum"** (Murugan's slurred *"tha nni"*) | a learned phrase, spoken at once with ✓ / ✗ |
+| **"எனக்கு தலை வலிக்குது"** | a short pain check-in (the speaker decides if it is an emergency) |
+
+Errors ("say it again") are shown, never spoken. The app's voice is the speaker's voice.
+
+## Two pipelines
+
+Every stage runs on a **local engine with no keys**, and uses a **cloud engine** when you add one. A startup check
+confirms each key (one cheap request, 3 s) and falls back to local if it is rejected; a failure mid-session falls back for
+that request and the banner says so. Placeholders like `your_key_here` count as not set.
+
+| Stage | Local engine (default) | Cloud engine | Enable | If it fails |
+|---|---|---|---|---|
+| Speech → text | Whisper small | Wispr Flow | `WISPR_API_KEY` | local Whisper |
+| Understanding | phonetic decoder + bandit | Gemini / OpenAI fused with phonetic | `LLM_PROVIDER` + key | phonetic result |
+| Voice | Piper (ta, hi, en) | Sarvam | `SARVAM_API_KEY` | Piper |
+| Alerts | WhatsApp link | Twilio SMS | `TWILIO_*` | WhatsApp link |
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the diagram and fallback rules.
 
 ## Architecture
 
@@ -103,7 +114,7 @@ error (timeout, bad key, refusal, invalid output) falls back to it for that requ
   is trimmed before Whisper and runaway repeats are collapsed (Whisper otherwise loops on long silent tails).
 - **Offline:** a service worker caches the app shell and IndexedDB caches the phrase bank. Tile taps and alerts are
   queued and synced on reconnect.
-- **Tested:** 96 unit tests (`npm test`), covering the decoder, bandit, fusion and medical cap, the parsers, WAV
+- **Tested:** 312 server and 6 client tests (`npm test`), covering the decoder, bandit, fusion and medical cap, the parsers, WAV
   round trip, the request contracts for every cloud API, progress metrics, and offline alert parity. End-to-end runs in
   headless Chromium with a fake microphone.
 
@@ -187,7 +198,9 @@ one clear sentence out loud in their language, then Speaker listens again.
         medical content, grammar words only). Otherwise step 3 applies.
      3. **Keyless rules (en / ta / hi):** "I *verb* now" → "I want to *verb* now" (நான் இப்போ தூங்கணும் / मुझे अभी
         सोना है); "*noun* me" → "Please give me *noun*" (தயவுசெய்து எனக்கு … கொடுங்க / कृपया मुझे … दीजिए); a bare
-        noun → "I need *noun*" (எனக்கு … வேணும் / मुझे … चाहिए). Answers like "yes" and symptom words are never rewritten.
+        known verb → "I want to *verb*". A single unknown word is **not** turned into a request (a misheard word
+        would become a confident nonsense sentence): it shows "didn't catch that". Answers like "yes" and symptom
+        words are never rewritten.
      ✓ saves the repaired sentence as the speaker's phrase, with what was heard as its speech form.
    - **A clear sentence that isn't a saved phrase and fits no rule:** **said as heard**, with ✓ / ✗ and up to two
      likely phrases underneath. ✓ saves it as a new phrase.
@@ -220,9 +233,10 @@ one clear sentence out loud in their language, then Speaker listens again.
    - **SMS** when Twilio and a caregiver phone are set;
    - otherwise the app says plainly that SMS isn't set up, and gives a **WhatsApp** button with the speaker's words,
      the time and a Google Maps link to the phone's location.
-5. **Conversation (doctor visit):** "Speaker talks" runs the full speak flow. "Reply" transcribes the listener and
-   reads it out slowly, translated into the speaker's language when an AI key is set (shown as heard otherwise).
-   Share the transcript with one tap. **Call mode** captions the other caller on speakerphone.
+5. **Call (phone on speaker, or a doctor visit):** the small **🔊 Speaker** switch captions what the other person
+   says (translated into the speaker's language when an AI key is set, shown as heard otherwise); one big **🎤 Reply**
+   button turns what the speaker says into one clear sentence, said aloud in the listener's language, and Speaker
+   resumes. Share the transcript with one tap.
 6. **Progress:**
    - *Understood on the first try today*: auto-spoken and kept, ✓, or the first card picked, ÷ all spoken attempts (tiles excluded).
    - A 14-day trend and the learning curve (rolling 20 attempts).
@@ -316,9 +330,9 @@ attempts you make are added on top.
 ## Development
 
 ```bash
-npm install          # Node 20 (as in the Dockerfile)
+npm ci               # Node 20 (as in the Dockerfile and CI)
 npm run dev          # server :3000 + Vite :5173
-npm test             # 96 unit tests
+npm test             # server + client tests (see CONTRIBUTING.md)
 npm run simulate:bandit -- --severity severe
 ```
 
@@ -327,10 +341,47 @@ client/   React + Vite + Tailwind PWA (screens/, components/, audio/recorder.ts,
 server/   Express + TypeScript
   src/decoder/   transliterate, syllables, distance, context, phonetic (scorer), llm, fuse
   src/bandit/    rng (Gamma/Beta samplers), context keys, thompson, update, stores
-  src/stt/       local-whisper, wispr-flow, postprocess · src/tts/sarvam.ts · src/emergency.ts · src/progress.ts
-  scripts/       fetch-model (Docker build), simulate-bandit
-docs/     bandit simulation CSVs, demo video script, pitch deck
+  src/engines/   resolver (startup check), fallback, status · src/http/ security, validation, uploads, admin guard
+  src/stt/ · src/tts/ (Piper, Sarvam, LRU cache) · src/intents.ts, repair.ts, understand.ts (decision pipeline)
+  src/learning.ts, migrate.ts, metrics.ts, log.ts, config.ts · migrations/ (numbered SQL)
+  scripts/       fetch-model, fetch-voices (Docker build), simulate-bandit, load-test
+docs/     ARCHITECTURE, DECISIONS, EVALUATION, build-report, bandit CSVs, demo script, pitch deck
 ```
+
+## Evaluation summary
+
+| What | Result |
+|---|---|
+| Whisper small vs base, Tamil character errors | 10–13% vs 21–26% (synthetic speech) |
+| Bandit, severe speech, first-guess accuracy | 76% → 88% with learning; auto-speak precision ≥ 99.4% (simulated) |
+| Tests | 312 server + 6 client; server lines 74.9% (decoder 87.6%, bandit 94.2%, learning 88.2%) |
+| Latency (local, no keys) | ~3 s speech → text, decode ~2 ms, voice 1.1–1.7 s new / 2 ms cached |
+| Load (2 CPUs) | understand 167 req/s, p95 69 ms; cached voice 1026 req/s |
+| `npm audit` | 0 vulnerabilities |
+
+Details, methods and caveats: [docs/EVALUATION.md](docs/EVALUATION.md). Cloud engines need a key and are not measured in CI.
+
+## Limitations
+
+- **No real dysarthric speech was tested.** Speech accuracy numbers use synthetic, degraded speech; the bandit results use simulated speakers.
+- Whisper's language detection misreads accented Tamil as English, so the app decodes in the selected language; auto-switching is opt-in and experimental.
+- Local speech recognition takes ~3 s per utterance on CPU; new voice text takes 1–2 s (Tamil up to 3 s). Piper handles one request at a time.
+- Reminders work only while the app is open (no push notifications). No user accounts: anyone who can reach the app can use every speaker (set `ADMIN_TOKEN` and a proxy for shared use).
+- The Hindi voice is non-commercial (see licenses). The client has 6 tests (24.8% lines); screens are checked by browser runs outside CI.
+- The triage is a check-in aid, **not a medical assessment**.
+
+## Roadmap
+
+- Consent-based voice cloning from earlier recordings; real-speech evaluation with speech therapists.
+- Faster local STT (quantised smaller encoder, or GPU when available); parallel Piper workers.
+- More languages (Telugu, Kannada, Malayalam are accepted in profiles; no voices or phrase banks yet).
+- Push notifications for reminders; accounts and roles for caregivers.
+
+## Credits
+
+Built for the Scaler × Wispr Flow "India Runs on Voice" hackathon. Thanks to OpenAI (Whisper), Hugging Face
+(Transformers.js, Xenova ONNX ports), the Piper project and voice authors, Sarvam, and the OpenSLR / AI4Bharat / Edinburgh
+datasets. See [Third-party licenses](#third-party-licenses).
 
 ## Third-party licenses
 
