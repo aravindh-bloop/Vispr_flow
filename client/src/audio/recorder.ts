@@ -208,63 +208,63 @@ export class Recorder {
     return Math.sqrt(sum / this.timeData.length);
   }
 
+  /** One audio frame (~every animation frame): level, noise check, auto-start, pauses and end of speech. */
   private tick(): void {
     const now = performance.now();
     const level = this.rms();
     this.emit('level', level);
-
-    // Noise check: first 500 ms, before speech.
-    if (!this.calibrated) {
-      this.calibration.push(level);
-      if (now - this.openedAt >= RECORDER.NOISE_WINDOW_MS) {
-        const floor = median(this.calibration); // median: a word spoken early doesn't skew it
-        this.calibrated = true;
-        this.noiseFloor = floor;
-        if (floor > RECORDER.NOISY_RMS) {
-          this.tapToStop = true;
-          this.emit('noisy', { rms: floor });
-        }
-      }
-    }
-
+    if (!this.calibrated) this.calibrate(level, now);
     const voiced = level > this.threshold;
-    if (!voiced && this.calibrated) {
-      // Adapt slowly to the room so a fan switching on doesn't count as speech forever.
-      this.noiseFloor = this.noiseFloor * 0.98 + level * 0.02;
-    }
-
-    if (this._state === 'armed') {
-      this.voicedSince = voiced ? this.voicedSince || now : 0;
-      if (this.voicedSince && now - this.voicedSince >= RECORDER.AUTO_TRIGGER_MS) {
-        this.recordStartedAt = now;
-        this.speechStarted = true;
-        this.lastVoiceAt = now;
-        this.setState('recording');
-      }
-      return;
-    }
+    // Adapt slowly to the room so a fan switching on doesn't count as speech forever.
+    if (!voiced && this.calibrated) this.noiseFloor = this.noiseFloor * 0.98 + level * 0.02;
+    if (this._state === 'armed') return this.waitForVoice(voiced, now);
     if (this._state !== 'recording') return;
-
-    if (voiced) {
-      this.speechStarted = true;
-      this.lastVoiceAt = now;
-      if (this.paused) {
-        this.paused = false;
-        this.emit('resume', undefined);
-      }
-    } else if (this.speechStarted) {
-      const silenceMs = now - this.lastVoiceAt;
-      if (silenceMs >= RECORDER.PAUSE_NOTICE_MS) {
-        this.paused = true;
-        this.emit('pause', { silenceMs });
-      }
-      if (silenceMs >= RECORDER.SILENCE_END_MS && !this.tapToStop) {
-        void this.finish('silence');
-        return;
-      }
-    }
-
+    if (voiced) this.heardVoice(now);
+    else if (this.speechStarted && this.checkSilence(now)) return;
     if (now - this.recordStartedAt >= RECORDER.MAX_MS) void this.finish('max');
+  }
+
+  /** Noise check: first 500 ms, before speech. The median, so a word spoken early doesn't skew it. */
+  private calibrate(level: number, now: number): void {
+    this.calibration.push(level);
+    if (now - this.openedAt < RECORDER.NOISE_WINDOW_MS) return;
+    const floor = median(this.calibration);
+    this.calibrated = true;
+    this.noiseFloor = floor;
+    if (floor > RECORDER.NOISY_RMS) {
+      this.tapToStop = true;
+      this.emit('noisy', { rms: floor });
+    }
+  }
+
+  /** Auto-listen: start recording once voice has lasted AUTO_TRIGGER_MS. */
+  private waitForVoice(voiced: boolean, now: number): void {
+    this.voicedSince = voiced ? this.voicedSince || now : 0;
+    if (!this.voicedSince || now - this.voicedSince < RECORDER.AUTO_TRIGGER_MS) return;
+    this.recordStartedAt = now;
+    this.speechStarted = true;
+    this.lastVoiceAt = now;
+    this.setState('recording');
+  }
+
+  private heardVoice(now: number): void {
+    this.speechStarted = true;
+    this.lastVoiceAt = now;
+    if (!this.paused) return;
+    this.paused = false;
+    this.emit('resume', undefined);
+  }
+
+  /** "Still listening…" after a short pause; stop after SILENCE_END_MS (unless tap-to-stop). True when finished. */
+  private checkSilence(now: number): boolean {
+    const silenceMs = now - this.lastVoiceAt;
+    if (silenceMs >= RECORDER.PAUSE_NOTICE_MS) {
+      this.paused = true;
+      this.emit('pause', { silenceMs });
+    }
+    if (silenceMs < RECORDER.SILENCE_END_MS || this.tapToStop) return false;
+    void this.finish('silence');
+    return true;
   }
 
   private async finish(reason: StopReason): Promise<void> {

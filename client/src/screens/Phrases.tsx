@@ -88,6 +88,58 @@ function PhraseForm({
   );
 }
 
+/** One saved phrase: its text, usage, and Teach / Edit / Delete. */
+function PhraseRow(props: {
+  p: Phrase;
+  main: string;
+  replyLang: string;
+  heard?: string;
+  isTeaching: boolean;
+  recBusy: boolean;
+  confirming: boolean;
+  onTeach: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  const { p, main, replyLang, heard, isTeaching, recBusy, confirming } = props;
+  return (
+    <section className={`flex flex-col gap-3 rounded-3xl bg-panel p-5 ${p.isEmergency ? 'border-2 border-danger' : ''}`}>
+      <div className="flex items-start gap-3">
+        <span aria-hidden className="text-[44px]">
+          {p.icon ?? '💬'}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[30px] font-bold leading-tight" lang={replyLang}>
+            {main}
+          </p>
+          {main !== p.meaningEn && <p className="text-[22px] opacity-80">{p.meaningEn}</p>}
+          <p className="text-[20px] opacity-60">
+            used {p.useCount}× · {p.learnedVariants} learned form{p.learnedVariants === 1 ? '' : 's'}
+            {p.isEmergency ? ' · emergency' : ''}
+          </p>
+        </div>
+      </div>
+      {heard && <p className="text-[22px]">{heard}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <BigButton
+          variant={isTeaching ? 'danger' : 'secondary'}
+          className="col-span-2 px-3 text-[24px]"
+          disabled={recBusy}
+          onClick={props.onTeach}
+        >
+          {isTeaching ? '⏹ Done' : '🎤 Teach: record how they say it'}
+        </BigButton>
+        <BigButton variant="secondary" className="px-3 text-[24px]" onClick={props.onEdit}>
+          ✏️ Edit
+        </BigButton>
+        <BigButton variant={confirming ? 'danger' : 'secondary'} className="px-3 text-[24px]" onClick={props.onRemove}>
+          {confirming ? 'Sure?' : '🗑 Delete'}
+        </BigButton>
+      </div>
+    </section>
+  );
+}
+
 export default function Phrases() {
   const { profile, phrases, refreshPhrases, go, replyLang, health, uiLang } = useApp();
   const aiTranslate = health?.engines.decoder === 'hybrid';
@@ -230,49 +282,24 @@ export default function Phrases() {
             );
           }
           return (
-            <section key={p.id} className={`flex flex-col gap-3 rounded-3xl bg-panel p-5 ${p.isEmergency ? 'border-2 border-danger' : ''}`}>
-              <div className="flex items-start gap-3">
-                <span aria-hidden className="text-[44px]">
-                  {p.icon ?? '💬'}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[30px] font-bold leading-tight" lang={replyLang}>
-                    {main}
-                  </p>
-                  {main !== p.meaningEn && <p className="text-[22px] opacity-80">{p.meaningEn}</p>}
-                  <p className="text-[20px] opacity-60">
-                    used {p.useCount}× · {p.learnedVariants} learned form{p.learnedVariants === 1 ? '' : 's'}
-                    {p.isEmergency ? ' · emergency' : ''}
-                  </p>
-                </div>
-              </div>
-              {heard[p.id] && <p className="text-[22px]">{heard[p.id]}</p>}
-              <div className="grid grid-cols-2 gap-2">
-                <BigButton
-                  variant={isTeaching ? 'danger' : 'secondary'}
-                  className="col-span-2 px-3 text-[24px]"
-                  disabled={rec.state === 'processing'}
-                  onClick={() => teach(p.id)}
-                >
-                  {isTeaching ? '⏹ Done' : '🎤 Teach: record how they say it'}
-                </BigButton>
-                <BigButton
-                  variant="secondary"
-                  className="px-3 text-[24px]"
-                  onClick={() =>
-                    setEditing({
-                      id: p.id,
-                      draft: { meaningEn: p.meaningEn, ta: p.texts.ta ?? '', hi: p.texts.hi ?? '', icon: p.icon ?? '💬' },
-                    })
-                  }
-                >
-                  ✏️ Edit
-                </BigButton>
-                <BigButton variant={confirmId === p.id ? 'danger' : 'secondary'} className="px-3 text-[24px]" onClick={() => remove(p.id)}>
-                  {confirmId === p.id ? 'Sure?' : '🗑 Delete'}
-                </BigButton>
-              </div>
-            </section>
+            <PhraseRow
+              key={p.id}
+              p={p}
+              main={main}
+              replyLang={replyLang}
+              heard={heard[p.id]}
+              isTeaching={isTeaching}
+              recBusy={rec.state === 'processing'}
+              confirming={confirmId === p.id}
+              onTeach={() => teach(p.id)}
+              onEdit={() =>
+                setEditing({
+                  id: p.id,
+                  draft: { meaningEn: p.meaningEn, ta: p.texts.ta ?? '', hi: p.texts.hi ?? '', icon: p.icon ?? '💬' },
+                })
+              }
+              onRemove={() => remove(p.id)}
+            />
           );
         })}
       </main>

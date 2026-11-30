@@ -43,7 +43,8 @@ type Step =
 const input = 'min-h-20 w-full rounded-2xl border-2 border-paper/30 bg-white px-4 text-[28px] text-on-bright';
 const card = 'flex flex-col gap-3 rounded-3xl bg-panel p-5';
 
-export default function Setup() {
+/** All of Setup's state and actions; each step renders from this. */
+function useSetup() {
   const { setProfile, go, profile: current, navState } = useApp();
   // Edit mode (from Settings): start on the review cards with the current speaker; save in place.
   const editing = (navState as { edit?: boolean } | null)?.edit === true && current ? current : null;
@@ -259,6 +260,406 @@ export default function Setup() {
     setDraft((d) => ({ ...d, languages: d.languages.includes(l) ? d.languages.filter((x) => x !== l) : [...d.languages, l] }));
   };
 
+  return {
+    applyField,
+    caregiver,
+    caregiverLang,
+    current,
+    draft,
+    editing,
+    error,
+    field,
+    fieldLabel,
+    fieldMic,
+    fieldNote,
+    go,
+    listening,
+    loadDemo,
+    navState,
+    nextStarter,
+    parse,
+    rec,
+    save,
+    saved,
+    setCaregiver,
+    setCaregiverLang,
+    setDraft,
+    setError,
+    setFamily,
+    setField,
+    setFieldNote,
+    setProfile,
+    setRoutine,
+    setSaved,
+    setStep,
+    setTyped,
+    setWelcome,
+    starterIdx,
+    step,
+    toggleLang,
+    toggleRecord,
+    typed,
+    welcome,
+  };
+}
+
+type SetupCtx = ReturnType<typeof useSetup>;
+
+function WelcomeStep({ c }: { c: SetupCtx }) {
+  const { loadDemo, setWelcome } = c;
+  return (
+    <section className="flex animate-enter flex-col gap-5">
+      <div className="flex flex-col items-center gap-3 rounded-3xl bg-panel px-5 py-8 text-center">
+        <img src="/icons/icon.svg" alt="" className="h-24 w-24 rounded-3xl" />
+        <h1 className="text-[40px] font-extrabold leading-tight">Welcome to Vispr Flow</h1>
+        <p className="text-[24px] opacity-85">
+          For people whose speech is hard to understand. They speak; Vispr Flow works out what they mean and says it clearly — in Tamil,
+          Hindi or English.
+        </p>
+      </div>
+      <ol className="flex flex-col gap-3">
+        {[
+          ['🗣️', 'Describe the speaker', 'Name, family, languages, meal and medicine times — by voice or typing.'],
+          ['🎓', 'Teach a few phrases', 'They say 10 everyday phrases; Vispr Flow learns their way of speaking.'],
+          ['🎤', 'Tap and speak', 'It speaks for them, shows picture cards when unsure, and gets better every day.'],
+        ].map(([icon, title, body], i) => (
+          <li key={title} className="flex items-start gap-4 rounded-3xl bg-panel p-4">
+            <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-panel-2 text-[32px]">
+              {icon}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[26px] font-bold">
+                {i + 1}. {title}
+              </span>
+              <span className="block text-[20px] opacity-80">{body}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <BigButton className="min-h-28 text-[32px]" onClick={() => setWelcome(false)}>
+        Set up a speaker
+      </BigButton>
+      <BigButton variant="secondary" onClick={() => void loadDemo()}>
+        ▶ Try the demo speaker (Murugan)
+      </BigButton>
+      <p className="text-center text-[18px] opacity-60">
+        No account needed. Works without internet keys; speech stays on this Vispr Flow server.
+      </p>
+    </section>
+  );
+}
+
+function IntroStep({ c, step }: { c: SetupCtx; step: Extract<Step, { k: 'intro' }> }) {
+  const { caregiverLang, current, go, listening, loadDemo, parse, rec, setCaregiverLang, setStep, setTyped, toggleRecord, typed } = c;
+  return (
+    <>
+      <p className="text-[30px] font-bold">{PROMPT}</p>
+      <p className="text-[24px] opacity-75">For example: {EXAMPLE}</p>
+      <div className="flex flex-col gap-2">
+        <span className="text-[22px] opacity-80">I’ll be speaking in:</span>
+        <LangToggle value={caregiverLang} onChange={setCaregiverLang} />
+      </div>
+      <BigButton
+        variant={listening ? 'danger' : 'primary'}
+        className="min-h-32 text-[36px]"
+        disabled={rec.state === 'processing'}
+        onClick={() => {
+          // Say the prompt first, then listen, so the mic doesn't record the app's own voice.
+          if (listening) toggleRecord();
+          else void speak(PROMPT, 'en').then(toggleRecord);
+        }}
+      >
+        {listening
+          ? rec.silenceMs > 700
+            ? 'Still listening… tap when done'
+            : 'Listening… tap when done'
+          : '🎤 Tap and describe the speaker'}
+      </BigButton>
+      {step.typing ? (
+        <div className={card}>
+          <label htmlFor="describe" className="text-[26px] font-bold">
+            Type it instead
+          </label>
+          <textarea
+            id="describe"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            rows={4}
+            className="rounded-2xl border-2 border-paper/30 bg-white p-4 text-[26px] text-on-bright"
+          />
+          <BigButton disabled={!typed.trim()} onClick={() => void parse(typed)}>
+            Read it
+          </BigButton>
+        </div>
+      ) : (
+        <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: true })}>
+          ⌨️ Type instead
+        </BigButton>
+      )}
+      <BigButton variant="secondary" className="border-accent" onClick={() => void loadDemo()}>
+        ▶ Load demo speaker (Murugan)
+      </BigButton>
+      {current && (
+        <BigButton variant="secondary" onClick={() => go('speak')}>
+          ← Back to {current.name}
+        </BigButton>
+      )}
+    </>
+  );
+}
+
+function ReviewStep({ c }: { c: SetupCtx }) {
+  const {
+    caregiver,
+    draft,
+    editing,
+    fieldMic,
+    fieldNote,
+    go,
+    save,
+    setCaregiver,
+    setDraft,
+    setFamily,
+    setRoutine,
+    setStep,
+    toggleLang,
+    typed,
+  } = c;
+  return (
+    <>
+      <p className="text-[28px] font-bold">{editing ? 'Change anything below.' : 'Is this right? Fix anything below.'}</p>
+      <p className="text-[20px] opacity-75">Type to fix a card, or tap 🎤 Say on a card to say just that part again.</p>
+      {fieldNote && (
+        <p className="rounded-2xl bg-panel p-3 text-[24px]" aria-live="polite">
+          {fieldNote}
+        </p>
+      )}
+      {typed && <p className="text-[22px] italic opacity-60">Heard: “{typed}”</p>}
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="name" className="text-[26px] font-bold">
+            Name
+          </label>
+          {fieldMic('name')}
+        </div>
+        <input id="name" className={input} value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+      </section>
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[26px] font-bold">Family</h2>
+          {fieldMic('family')}
+        </div>
+        {draft.family.map((f, i) => (
+          <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
+            <input
+              aria-label="Family member name"
+              placeholder="Name"
+              className={input}
+              value={f.name}
+              onChange={(e) => setFamily(i, { name: e.target.value })}
+            />
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <input
+                aria-label="Relation"
+                placeholder="Relation (wife, son…)"
+                className={`${input} min-w-0`}
+                value={f.relation}
+                onChange={(e) => setFamily(i, { relation: e.target.value })}
+              />
+              <BigButton
+                variant="secondary"
+                className="px-5"
+                aria-label={`Remove ${f.name}`}
+                onClick={() => setDraft({ ...draft, family: draft.family.filter((_, j) => j !== i) })}
+              >
+                ✗
+              </BigButton>
+            </div>
+          </div>
+        ))}
+        <BigButton variant="secondary" onClick={() => setDraft({ ...draft, family: [...draft.family, { name: '', relation: 'family' }] })}>
+          + Add family member
+        </BigButton>
+      </section>
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="min-w-0 text-[26px] font-bold">
+            Languages{' '}
+            {draft.languages[0] && (
+              <span className="opacity-70">(main: {LANG_NAMES[draft.languages[0] as Lang] ?? draft.languages[0]})</span>
+            )}
+          </h2>
+          {fieldMic('languages')}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {ALL_LANGS.map((l) => (
+            <button
+              key={l}
+              type="button"
+              aria-pressed={draft.languages.includes(l)}
+              onClick={() => toggleLang(l)}
+              className={`min-h-20 min-w-0 rounded-2xl px-1 text-[24px] font-bold ${draft.languages.includes(l) ? 'bg-paper text-ink' : 'border-2 border-paper/40'}`}
+            >
+              {LANG_NAMES[l]}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="min-w-0 text-[26px] font-bold">Meals and medicines</h2>
+          {fieldMic('routine')}
+        </div>
+        {draft.routine.map((r, i) => (
+          <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
+            <div className="grid grid-cols-[auto_1fr] items-center gap-2">
+              <span aria-hidden className="text-[36px]">
+                {r.type === 'meal' ? '🍚' : '💊'}
+              </span>
+              <input
+                aria-label={r.type === 'meal' ? 'Meal' : 'Medicine'}
+                className={input}
+                value={(r.type === 'meal' ? r.label : r.name) ?? ''}
+                onChange={(e) => setRoutine(i, r.type === 'meal' ? { label: e.target.value } : { name: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <input
+                aria-label="Time"
+                type="time"
+                className={`${input} min-w-0`}
+                value={r.time}
+                onChange={(e) => setRoutine(i, { time: e.target.value })}
+              />
+              <BigButton
+                variant="secondary"
+                className="px-5"
+                aria-label="Remove"
+                onClick={() => setDraft({ ...draft, routine: draft.routine.filter((_, j) => j !== i) })}
+              >
+                ✗
+              </BigButton>
+            </div>
+          </div>
+        ))}
+        <div className="grid grid-cols-2 gap-2">
+          <BigButton
+            variant="secondary"
+            className="text-[26px]"
+            onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'meal', label: 'Lunch', time: '13:00' }] })}
+          >
+            + Meal
+          </BigButton>
+          <BigButton
+            variant="secondary"
+            className="px-3 text-[26px]"
+            onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'medicine', name: 'Tablet', time: '08:00' }] })}
+          >
+            + Medicine
+          </BigButton>
+        </div>
+      </section>
+
+      <section className={card}>
+        <h2 className="text-[26px] font-bold">Emergency contact</h2>
+        <p className="text-[20px] opacity-75">
+          Who gets the alert when {draft.name || 'the speaker'} presses SOS or says an emergency word.
+        </p>
+        <label htmlFor="cg-name" className="text-[22px]">
+          Name
+        </label>
+        <input
+          id="cg-name"
+          className={input}
+          placeholder={draft.family[0]?.name ?? 'Caregiver'}
+          value={caregiver.name}
+          onChange={(e) => setCaregiver({ ...caregiver, name: e.target.value })}
+        />
+        <label htmlFor="cg-phone" className="text-[22px]">
+          Phone (WhatsApp / SMS)
+        </label>
+        <input
+          id="cg-phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          className={input}
+          placeholder="+91 98765 43210"
+          value={caregiver.phone}
+          onChange={(e) => setCaregiver({ ...caregiver, phone: e.target.value })}
+        />
+      </section>
+
+      <BigButton className="min-h-28 bg-ok text-[34px]" onClick={() => void save()}>
+        ✓ {editing ? 'Save changes' : 'Yes, save'}
+      </BigButton>
+      {editing ? (
+        <BigButton variant="secondary" onClick={() => go('settings')}>
+          Cancel
+        </BigButton>
+      ) : (
+        <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: false })}>
+          🎤 Say it again
+        </BigButton>
+      )}
+    </>
+  );
+}
+
+function StartersStep({ c, step, saved }: { c: SetupCtx; step: Extract<Step, { k: 'starters' }>; saved: Profile }) {
+  const { listening, nextStarter, rec, toggleRecord } = c;
+  return (
+    <>
+      <p className="text-[24px] opacity-80">
+        Teach Vispr Flow {saved.name}’s voice · {step.i + 1} / {step.phrases.length}
+      </p>
+      <div className={`${card} items-center text-center`}>
+        <p className="text-[28px]">Ask {saved.name} to say:</p>
+        <div className="text-[72px]" aria-hidden>
+          {step.phrases[step.i].icon}
+        </div>
+        <p className="text-[40px] font-extrabold leading-tight">{phraseText(step.phrases[step.i], (saved.languages[0] as Lang) ?? 'en')}</p>
+        <p className="text-[28px] opacity-80">{step.phrases[step.i].meaningEn}</p>
+      </div>
+      <BigButton
+        variant={listening ? 'danger' : 'primary'}
+        className="min-h-28 text-[34px]"
+        disabled={rec.state === 'processing' || step.heard === '…'}
+        onClick={toggleRecord}
+      >
+        {listening ? 'Listening… tap when done' : step.heard && step.heard !== '…' ? '🎤 Record again' : `🎤 Record ${saved.name}`}
+      </BigButton>
+      {step.heard && (
+        <p className="text-center text-[28px]">
+          {step.heard === '…' ? (
+            'Saving…'
+          ) : (
+            <>
+              Heard: “{step.heard}” <span className="text-ok">✓ saved</span>
+            </>
+          )}
+        </p>
+      )}
+      {step.error && <p className="text-danger">{step.error}</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <BigButton variant="secondary" onClick={nextStarter}>
+          Skip
+        </BigButton>
+        <BigButton disabled={!step.heard || step.heard === '…'} onClick={nextStarter}>
+          {step.i + 1 >= step.phrases.length ? 'Finish ✓' : 'Next →'}
+        </BigButton>
+      </div>
+    </>
+  );
+}
+
+export default function Setup() {
+  const c = useSetup();
+  const { editing, error, rec, saved, setStep, step, welcome } = c;
   return (
     <div className="flex min-h-full flex-col">
       <EngineBanner />
@@ -275,102 +676,9 @@ export default function Setup() {
           />
         )}
 
-        {step.k === 'intro' && welcome && (
-          <section className="flex animate-enter flex-col gap-5">
-            <div className="flex flex-col items-center gap-3 rounded-3xl bg-panel px-5 py-8 text-center">
-              <img src="/icons/icon.svg" alt="" className="h-24 w-24 rounded-3xl" />
-              <h1 className="text-[40px] font-extrabold leading-tight">Welcome to Vispr Flow</h1>
-              <p className="text-[24px] opacity-85">
-                For people whose speech is hard to understand. They speak; Vispr Flow works out what they mean and says it clearly — in
-                Tamil, Hindi or English.
-              </p>
-            </div>
-            <ol className="flex flex-col gap-3">
-              {[
-                ['🗣️', 'Describe the speaker', 'Name, family, languages, meal and medicine times — by voice or typing.'],
-                ['🎓', 'Teach a few phrases', 'They say 10 everyday phrases; Vispr Flow learns their way of speaking.'],
-                ['🎤', 'Tap and speak', 'It speaks for them, shows picture cards when unsure, and gets better every day.'],
-              ].map(([icon, title, body], i) => (
-                <li key={title} className="flex items-start gap-4 rounded-3xl bg-panel p-4">
-                  <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-panel-2 text-[32px]">
-                    {icon}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[26px] font-bold">
-                      {i + 1}. {title}
-                    </span>
-                    <span className="block text-[20px] opacity-80">{body}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <BigButton className="min-h-28 text-[32px]" onClick={() => setWelcome(false)}>
-              Set up a speaker
-            </BigButton>
-            <BigButton variant="secondary" onClick={() => void loadDemo()}>
-              ▶ Try the demo speaker (Murugan)
-            </BigButton>
-            <p className="text-center text-[18px] opacity-60">
-              No account needed. Works without internet keys; speech stays on this Vispr Flow server.
-            </p>
-          </section>
-        )}
+        {step.k === 'intro' && welcome && <WelcomeStep c={c} />}
 
-        {step.k === 'intro' && !welcome && (
-          <>
-            <p className="text-[30px] font-bold">{PROMPT}</p>
-            <p className="text-[24px] opacity-75">For example: {EXAMPLE}</p>
-            <div className="flex flex-col gap-2">
-              <span className="text-[22px] opacity-80">I’ll be speaking in:</span>
-              <LangToggle value={caregiverLang} onChange={setCaregiverLang} />
-            </div>
-            <BigButton
-              variant={listening ? 'danger' : 'primary'}
-              className="min-h-32 text-[36px]"
-              disabled={rec.state === 'processing'}
-              onClick={() => {
-                // Say the prompt first, then listen, so the mic doesn't record the app's own voice.
-                if (listening) toggleRecord();
-                else void speak(PROMPT, 'en').then(toggleRecord);
-              }}
-            >
-              {listening
-                ? rec.silenceMs > 700
-                  ? 'Still listening… tap when done'
-                  : 'Listening… tap when done'
-                : '🎤 Tap and describe the speaker'}
-            </BigButton>
-            {step.typing ? (
-              <div className={card}>
-                <label htmlFor="describe" className="text-[26px] font-bold">
-                  Type it instead
-                </label>
-                <textarea
-                  id="describe"
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value)}
-                  rows={4}
-                  className="rounded-2xl border-2 border-paper/30 bg-white p-4 text-[26px] text-on-bright"
-                />
-                <BigButton disabled={!typed.trim()} onClick={() => void parse(typed)}>
-                  Read it
-                </BigButton>
-              </div>
-            ) : (
-              <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: true })}>
-                ⌨️ Type instead
-              </BigButton>
-            )}
-            <BigButton variant="secondary" className="border-accent" onClick={() => void loadDemo()}>
-              ▶ Load demo speaker (Murugan)
-            </BigButton>
-            {current && (
-              <BigButton variant="secondary" onClick={() => go('speak')}>
-                ← Back to {current.name}
-              </BigButton>
-            )}
-          </>
-        )}
+        {step.k === 'intro' && !welcome && <IntroStep c={c} step={step} />}
 
         {step.k === 'busy' && (
           <div className="flex flex-col items-center gap-4 py-10">
@@ -379,238 +687,9 @@ export default function Setup() {
           </div>
         )}
 
-        {step.k === 'review' && (
-          <>
-            <p className="text-[28px] font-bold">{editing ? 'Change anything below.' : 'Is this right? Fix anything below.'}</p>
-            <p className="text-[20px] opacity-75">Type to fix a card, or tap 🎤 Say on a card to say just that part again.</p>
-            {fieldNote && (
-              <p className="rounded-2xl bg-panel p-3 text-[24px]" aria-live="polite">
-                {fieldNote}
-              </p>
-            )}
-            {typed && <p className="text-[22px] italic opacity-60">Heard: “{typed}”</p>}
+        {step.k === 'review' && <ReviewStep c={c} />}
 
-            <section className={card}>
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="name" className="text-[26px] font-bold">
-                  Name
-                </label>
-                {fieldMic('name')}
-              </div>
-              <input id="name" className={input} value={draft.name ?? ''} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-            </section>
-
-            <section className={card}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[26px] font-bold">Family</h2>
-                {fieldMic('family')}
-              </div>
-              {draft.family.map((f, i) => (
-                <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
-                  <input
-                    aria-label="Family member name"
-                    placeholder="Name"
-                    className={input}
-                    value={f.name}
-                    onChange={(e) => setFamily(i, { name: e.target.value })}
-                  />
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                    <input
-                      aria-label="Relation"
-                      placeholder="Relation (wife, son…)"
-                      className={`${input} min-w-0`}
-                      value={f.relation}
-                      onChange={(e) => setFamily(i, { relation: e.target.value })}
-                    />
-                    <BigButton
-                      variant="secondary"
-                      className="px-5"
-                      aria-label={`Remove ${f.name}`}
-                      onClick={() => setDraft({ ...draft, family: draft.family.filter((_, j) => j !== i) })}
-                    >
-                      ✗
-                    </BigButton>
-                  </div>
-                </div>
-              ))}
-              <BigButton
-                variant="secondary"
-                onClick={() => setDraft({ ...draft, family: [...draft.family, { name: '', relation: 'family' }] })}
-              >
-                + Add family member
-              </BigButton>
-            </section>
-
-            <section className={card}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="min-w-0 text-[26px] font-bold">
-                  Languages{' '}
-                  {draft.languages[0] && (
-                    <span className="opacity-70">(main: {LANG_NAMES[draft.languages[0] as Lang] ?? draft.languages[0]})</span>
-                  )}
-                </h2>
-                {fieldMic('languages')}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {ALL_LANGS.map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    aria-pressed={draft.languages.includes(l)}
-                    onClick={() => toggleLang(l)}
-                    className={`min-h-20 min-w-0 rounded-2xl px-1 text-[24px] font-bold ${draft.languages.includes(l) ? 'bg-paper text-ink' : 'border-2 border-paper/40'}`}
-                  >
-                    {LANG_NAMES[l]}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <section className={card}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="min-w-0 text-[26px] font-bold">Meals and medicines</h2>
-                {fieldMic('routine')}
-              </div>
-              {draft.routine.map((r, i) => (
-                <div key={i} className="flex flex-col gap-2 rounded-2xl border-2 border-paper/20 p-3">
-                  <div className="grid grid-cols-[auto_1fr] items-center gap-2">
-                    <span aria-hidden className="text-[36px]">
-                      {r.type === 'meal' ? '🍚' : '💊'}
-                    </span>
-                    <input
-                      aria-label={r.type === 'meal' ? 'Meal' : 'Medicine'}
-                      className={input}
-                      value={(r.type === 'meal' ? r.label : r.name) ?? ''}
-                      onChange={(e) => setRoutine(i, r.type === 'meal' ? { label: e.target.value } : { name: e.target.value })}
-                    />
-                  </div>
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                    <input
-                      aria-label="Time"
-                      type="time"
-                      className={`${input} min-w-0`}
-                      value={r.time}
-                      onChange={(e) => setRoutine(i, { time: e.target.value })}
-                    />
-                    <BigButton
-                      variant="secondary"
-                      className="px-5"
-                      aria-label="Remove"
-                      onClick={() => setDraft({ ...draft, routine: draft.routine.filter((_, j) => j !== i) })}
-                    >
-                      ✗
-                    </BigButton>
-                  </div>
-                </div>
-              ))}
-              <div className="grid grid-cols-2 gap-2">
-                <BigButton
-                  variant="secondary"
-                  className="text-[26px]"
-                  onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'meal', label: 'Lunch', time: '13:00' }] })}
-                >
-                  + Meal
-                </BigButton>
-                <BigButton
-                  variant="secondary"
-                  className="px-3 text-[26px]"
-                  onClick={() => setDraft({ ...draft, routine: [...draft.routine, { type: 'medicine', name: 'Tablet', time: '08:00' }] })}
-                >
-                  + Medicine
-                </BigButton>
-              </div>
-            </section>
-
-            <section className={card}>
-              <h2 className="text-[26px] font-bold">Emergency contact</h2>
-              <p className="text-[20px] opacity-75">
-                Who gets the alert when {draft.name || 'the speaker'} presses SOS or says an emergency word.
-              </p>
-              <label htmlFor="cg-name" className="text-[22px]">
-                Name
-              </label>
-              <input
-                id="cg-name"
-                className={input}
-                placeholder={draft.family[0]?.name ?? 'Caregiver'}
-                value={caregiver.name}
-                onChange={(e) => setCaregiver({ ...caregiver, name: e.target.value })}
-              />
-              <label htmlFor="cg-phone" className="text-[22px]">
-                Phone (WhatsApp / SMS)
-              </label>
-              <input
-                id="cg-phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                className={input}
-                placeholder="+91 98765 43210"
-                value={caregiver.phone}
-                onChange={(e) => setCaregiver({ ...caregiver, phone: e.target.value })}
-              />
-            </section>
-
-            <BigButton className="min-h-28 bg-ok text-[34px]" onClick={() => void save()}>
-              ✓ {editing ? 'Save changes' : 'Yes, save'}
-            </BigButton>
-            {editing ? (
-              <BigButton variant="secondary" onClick={() => go('settings')}>
-                Cancel
-              </BigButton>
-            ) : (
-              <BigButton variant="secondary" onClick={() => setStep({ k: 'intro', typing: false })}>
-                🎤 Say it again
-              </BigButton>
-            )}
-          </>
-        )}
-
-        {step.k === 'starters' && saved && step.phrases[step.i] && (
-          <>
-            <p className="text-[24px] opacity-80">
-              Teach Vispr Flow {saved.name}’s voice · {step.i + 1} / {step.phrases.length}
-            </p>
-            <div className={`${card} items-center text-center`}>
-              <p className="text-[28px]">Ask {saved.name} to say:</p>
-              <div className="text-[72px]" aria-hidden>
-                {step.phrases[step.i].icon}
-              </div>
-              <p className="text-[40px] font-extrabold leading-tight">
-                {phraseText(step.phrases[step.i], (saved.languages[0] as Lang) ?? 'en')}
-              </p>
-              <p className="text-[28px] opacity-80">{step.phrases[step.i].meaningEn}</p>
-            </div>
-            <BigButton
-              variant={listening ? 'danger' : 'primary'}
-              className="min-h-28 text-[34px]"
-              disabled={rec.state === 'processing' || step.heard === '…'}
-              onClick={toggleRecord}
-            >
-              {listening ? 'Listening… tap when done' : step.heard && step.heard !== '…' ? '🎤 Record again' : `🎤 Record ${saved.name}`}
-            </BigButton>
-            {step.heard && (
-              <p className="text-center text-[28px]">
-                {step.heard === '…' ? (
-                  'Saving…'
-                ) : (
-                  <>
-                    Heard: “{step.heard}” <span className="text-ok">✓ saved</span>
-                  </>
-                )}
-              </p>
-            )}
-            {step.error && <p className="text-danger">{step.error}</p>}
-            <div className="grid grid-cols-2 gap-3">
-              <BigButton variant="secondary" onClick={nextStarter}>
-                Skip
-              </BigButton>
-              <BigButton disabled={!step.heard || step.heard === '…'} onClick={nextStarter}>
-                {step.i + 1 >= step.phrases.length ? 'Finish ✓' : 'Next →'}
-              </BigButton>
-            </div>
-          </>
-        )}
+        {step.k === 'starters' && saved && step.phrases[step.i] && <StartersStep c={c} step={step} saved={saved} />}
       </main>
     </div>
   );

@@ -13,14 +13,12 @@ import { EngineBanner } from '../components/EngineBanner';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { localDate, PAIN_AREAS, PAIN_FACES } from '../care';
 import { buzz } from '../haptics';
-import { say, t } from '../i18n';
+import { say, t, type Lang } from '../i18n';
 import { sendOrQueue } from '../offline';
 import { useApp } from '../state';
 import {
   nextStep,
-  parseArea,
-  parseLevel,
-  parseYesNo,
+  answerFromSpeech,
   questionFor,
   suggestEmergency,
   summaryText,
@@ -30,6 +28,32 @@ import {
 } from '../triage';
 
 const levelFill = (n: number) => (n <= 3 ? 'bg-ok' : n <= 6 ? 'bg-warn' : 'bg-danger');
+
+/** The current question, in the speaker's language (with English), and whether a voice answer is awaited. */
+function QuestionCard(props: {
+  native?: string | null;
+  english: string;
+  lang: string;
+  uiLang: Lang;
+  listening: boolean;
+  note: string | null;
+}) {
+  const { native, english, lang, uiLang, listening, note } = props;
+  return (
+    <section className="animate-enter rounded-3xl bg-panel p-5 text-center" aria-live="polite">
+      <p className="text-[34px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={lang}>
+        {native ?? english}
+      </p>
+      {native && native !== english && <p className="text-[22px] opacity-80">{english}</p>}
+      {listening && (
+        <p className="mt-2 text-[20px] font-semibold text-listen">
+          👂 <Bilingual k="answerByVoice" lang={uiLang} />
+        </p>
+      )}
+      {note && <p className="mt-2 text-[20px] opacity-80 [overflow-wrap:break-word]">{note}</p>}
+    </section>
+  );
+}
 
 export default function Triage() {
   const { profile, uiLang, replyLang, navState, go } = useApp();
@@ -71,26 +95,9 @@ export default function Triage() {
         // Answers are short (one word, a number): too short for language detection, so use the app's language.
         const stt = await api.transcribe({ audio: r.wav, profileId: profile.id, lang: [replyLang] });
         const text = stt.text;
-        let applied = false;
-        if (step === 'where') {
-          const a = parseArea(text);
-          if (a) {
-            applied = true;
-            setS((x) => ({ ...x, area: a }));
-          }
-        } else if (step === 'level') {
-          const n = parseLevel(text);
-          if (n !== null) {
-            applied = true;
-            setS((x) => ({ ...x, level: n }));
-          }
-        } else if (step === 'worse' || step === 'redflags') {
-          const yn = parseYesNo(text);
-          if (yn !== null) {
-            applied = true;
-            setS((x) => (step === 'worse' ? { ...x, worse: yn } : { ...x, redFlag: yn }));
-          }
-        }
+        const patch = answerFromSpeech(step, text);
+        const applied = patch !== null;
+        if (patch) setS((x) => ({ ...x, ...patch }));
         if (!applied) {
           setNote(`“${text}” — ${t('notCaught', uiLang)[0] ?? t('notCaught', uiLang)[1]}`);
           if (!retried.current) {
@@ -161,18 +168,15 @@ export default function Triage() {
           </a>
         </div>
 
-        <section className="animate-enter rounded-3xl bg-panel p-5 text-center" aria-live="polite" key={step}>
-          <p className="text-[34px] font-extrabold leading-tight [overflow-wrap:break-word]" lang={replyLang}>
-            {qNative ?? qEn}
-          </p>
-          {qNative && qNative !== qEn && <p className="text-[22px] opacity-80">{qEn}</p>}
-          {step !== 'decide' && (rec.state === 'armed' || rec.state === 'recording') && (
-            <p className="mt-2 text-[20px] font-semibold text-listen">
-              👂 <Bilingual k="answerByVoice" lang={uiLang} />
-            </p>
-          )}
-          {note && <p className="mt-2 text-[20px] opacity-80 [overflow-wrap:break-word]">{note}</p>}
-        </section>
+        <QuestionCard
+          key={step}
+          native={qNative}
+          english={qEn}
+          lang={replyLang}
+          uiLang={uiLang}
+          listening={step !== 'decide' && (rec.state === 'armed' || rec.state === 'recording')}
+          note={note}
+        />
 
         {step === 'where' && (
           <div className="grid grid-cols-3 gap-2" role="group" aria-label={qEn}>

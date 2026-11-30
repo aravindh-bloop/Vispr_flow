@@ -36,6 +36,20 @@ export function describeEngines(h: Health): BannerInfo {
   return { text: `${parts.join(' · ')}${model}`, tone: 'cloud' };
 }
 
+const TONE_CLASS: Record<BannerInfo['tone'], string> = {
+  warn: 'bg-warn text-on-bright font-bold',
+  cloud: 'bg-ok/90 text-on-bright',
+  local: 'bg-panel/70 text-paper/80',
+};
+
+/** Banner text and colour: offline beats everything; then a runtime fallback; then the engines in use. */
+export function bannerLook(health: Health | null, offline: boolean): { text: string; tone: string } {
+  if (offline) return { text: 'Offline — Quick phrases and SOS still work', tone: TONE_CLASS.warn };
+  if (!health) return { text: 'Checking engine…', tone: TONE_CLASS.local };
+  const info = describeEngines(health);
+  return { text: info.text, tone: TONE_CLASS[info.tone] };
+}
+
 function StageRow({ stage, s }: { stage: Stage; s: StageStatus }) {
   return (
     <li className="flex flex-col py-1">
@@ -56,15 +70,7 @@ function StageRow({ stage, s }: { stage: Stage; s: StageStatus }) {
 export function EngineBanner() {
   const { health, healthFailed, online } = useApp();
   const [open, setOpen] = useState(false);
-  const info = health ? describeEngines(health) : null;
-  const offline = !online || healthFailed;
-  const text = offline ? 'Offline — Quick phrases and SOS still work' : (info?.text ?? 'Checking engine…');
-  const tone =
-    offline || info?.tone === 'warn'
-      ? 'bg-warn text-on-bright font-bold'
-      : info?.tone === 'cloud'
-        ? 'bg-ok text-on-bright'
-        : 'bg-panel text-paper';
+  const { text, tone } = bannerLook(health, !online || healthFailed);
   const stages = health?.stages;
   return (
     <div role="status" aria-live="polite" className={`${tone} w-full text-[16px] leading-snug`}>

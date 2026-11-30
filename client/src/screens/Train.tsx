@@ -3,7 +3,7 @@
  * form, so the decoder matches their speech next time. Phrases with the fewest learned forms come first.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { api, type Phrase } from '../api';
+import { api, type Lang, type Phrase } from '../api';
 import { useRecorder } from '../audio/recorder';
 import { speak } from '../audio/tts';
 import { Bilingual } from '../components/Bilingual';
@@ -16,6 +16,45 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { useApp } from '../state';
 
 type Result = { heard: string; learned: boolean; soundsLike?: string | null } | { error: string } | null;
+
+/** What was heard for the last recording, and whether it was learned. */
+function TrainResult({ result, processing, uiLang }: { result: Result; processing: boolean; uiLang: Lang }) {
+  const verdict = (r: Extract<Result, { heard: string }>) => {
+    if (r.learned) return <b className="text-ok">✓ learned</b>;
+    if (r.soundsLike) return <>— that sounded like “{r.soundsLike}”. Say this phrase, or Skip.</>;
+    return '— try once more';
+  };
+  return (
+    <div className="min-h-[3em] text-center text-[26px]" aria-live="polite">
+      {processing && <Bilingual k="understanding" lang={uiLang} />}
+      {result && 'heard' in result && (
+        <p>
+          Heard “{result.heard || '…'}” {verdict(result)}
+        </p>
+      )}
+      {result && 'error' in result && <p>{result.error === 'nothing' ? 'Nothing heard. Tap and try again.' : result.error}</p>}
+    </div>
+  );
+}
+
+function TrainDone({ done, uiLang, onSpeak }: { done: number; uiLang: Lang; onSpeak: () => void }) {
+  return (
+    <div className="w-full rounded-3xl bg-panel p-6 text-center">
+      <p className="text-[64px]" aria-hidden>
+        🎉
+      </p>
+      <p className="text-[32px] font-extrabold">
+        All done — {done} phrase{done === 1 ? '' : 's'} learned
+      </p>
+      <p className="text-[22px] opacity-80">Train again any time; every round makes it better at your voice.</p>
+      <BigButton className="mt-4 w-full" onClick={onSpeak}>
+        🎤 <Bilingual k="speak" lang={uiLang} />
+      </BigButton>
+    </div>
+  );
+}
+
+const ringMode = (state: string): RingMode => (state === 'recording' ? 'recording' : state === 'processing' ? 'busy' : 'ready');
 
 export default function Train() {
   const { profile, phrases, refreshPhrases, uiLang, go } = useApp();
@@ -53,7 +92,7 @@ export default function Train() {
 
   if (!profile) return null;
   const total = order.length;
-  const mode: RingMode = rec.state === 'recording' ? 'recording' : rec.state === 'processing' ? 'busy' : 'ready';
+  const mode = ringMode(rec.state);
   const next = () => {
     setResult(null);
     setI((x) => Math.min(total, x + 1));
@@ -101,22 +140,7 @@ export default function Train() {
             </ListeningRing>
             {rec.error && <MicHelp error={rec.error} lang={uiLang} onRetry={() => void rec.start()} onTiles={() => go('tiles')} />}
 
-            <div className="min-h-[3em] text-center text-[26px]" aria-live="polite">
-              {rec.state === 'processing' && <Bilingual k="understanding" lang={uiLang} />}
-              {result && 'heard' in result && (
-                <p>
-                  Heard “{result.heard || '…'}”{' '}
-                  {result.learned ? (
-                    <b className="text-ok">✓ learned</b>
-                  ) : result.soundsLike ? (
-                    <>— that sounded like “{result.soundsLike}”. Say this phrase, or Skip.</>
-                  ) : (
-                    '— try once more'
-                  )}
-                </p>
-              )}
-              {result && 'error' in result && <p>{result.error === 'nothing' ? 'Nothing heard. Tap and try again.' : result.error}</p>}
-            </div>
+            <TrainResult result={result} processing={rec.state === 'processing'} uiLang={uiLang} />
 
             <div className="grid w-full grid-cols-2 gap-3">
               <BigButton variant="secondary" className="text-[26px]" onClick={next}>
@@ -128,18 +152,7 @@ export default function Train() {
             </div>
           </>
         ) : (
-          <div className="w-full rounded-3xl bg-panel p-6 text-center">
-            <p className="text-[64px]" aria-hidden>
-              🎉
-            </p>
-            <p className="text-[32px] font-extrabold">
-              All done — {done} phrase{done === 1 ? '' : 's'} learned
-            </p>
-            <p className="text-[22px] opacity-80">Train again any time; every round makes it better at your voice.</p>
-            <BigButton className="mt-4 w-full" onClick={() => go('speak')}>
-              🎤 <Bilingual k="speak" lang={uiLang} />
-            </BigButton>
-          </div>
+          <TrainDone done={done} uiLang={uiLang} onSpeak={() => go('speak')} />
         )}
       </main>
     </div>

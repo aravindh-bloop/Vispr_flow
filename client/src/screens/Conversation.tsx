@@ -28,6 +28,74 @@ function replyText(res: UnderstandResponse, lang: Lang): string | null {
   return c.asHeard ? c.text : phraseText(c, lang);
 }
 
+/** One caption (the other person) or one spoken reply (the speaker). */
+function TurnBubble({ turn: x, speakerName }: { turn: Turn; speakerName: string }) {
+  const mine = x.who === 'me';
+  return (
+    <div
+      className={`max-w-[92%] rounded-3xl px-5 py-3 [overflow-wrap:break-word] ${mine ? 'self-end bg-saffron text-on-bright' : 'glass self-start'}`}
+    >
+      <p className="text-[16px] font-bold uppercase opacity-70">{mine ? speakerName : 'Them'}</p>
+      <p className="text-[30px] font-bold leading-tight">{x.translation ?? x.text}</p>
+      {x.translation && <p className="text-[20px] opacity-80">{x.text}</p>}
+      {x.heard && <p className="text-[18px] opacity-70">Heard: “{x.heard}”</p>}
+    </div>
+  );
+}
+
+/** The small 🔊 Speaker switch and the other person's language. */
+function CallControls(props: { speakerOn: boolean; onToggleSpeaker: () => void; theirLang: Lang; onTheirLang: (l: Lang) => void }) {
+  const { speakerOn, theirLang } = props;
+  const [speakerNative, speakerEn] = ['🔊 Speaker', speakerOn ? '(listening)' : '(off)'];
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={speakerOn}
+        onClick={props.onToggleSpeaker}
+        className={`min-h-12 rounded-full border-2 px-4 text-[20px] font-bold ${speakerOn ? 'border-listen bg-listen text-on-bright' : 'border-paper/40'}`}
+      >
+        {speakerNative} <span className="font-normal">{speakerEn}</span>
+      </button>
+      <label className="flex items-center gap-1 text-[18px] opacity-85">
+        They speak
+        <select
+          aria-label="They speak"
+          value={theirLang}
+          onChange={(e) => props.onTheirLang(e.target.value as Lang)}
+          className="min-h-12 rounded-xl border-2 border-paper/30 bg-panel px-2 text-[18px] font-bold text-paper"
+        >
+          {(['ta', 'en', 'hi'] as Lang[]).map((l) => (
+            <option key={l} value={l}>
+              {LANG_NAMES[l]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+/** One big Reply button (Done while recording) and any "didn't catch that" note. */
+function ReplyFooter(props: { note: string | null; replying: boolean; busy: boolean; processing: boolean; onReply: () => void }) {
+  const { note, replying, busy, processing } = props;
+  const label = replying ? '⏹ Done' : busy ? '…' : '🎤 Reply';
+  return (
+    <footer className="shrink-0 px-4 pb-4 pt-2">
+      {note && <p className="mb-2 text-center text-[20px] opacity-85">{note}</p>}
+      <BigButton
+        variant={replying ? 'danger' : 'primary'}
+        className="min-h-28 w-full text-[34px]"
+        disabled={processing || (busy && !replying)}
+        onClick={props.onReply}
+      >
+        {label}
+      </BigButton>
+    </footer>
+  );
+}
+
 export default function Conversation() {
   const { profile, uiLang, sessionId, go, health } = useApp();
   const listen = useRecorder(); // the other person (speakerphone / in the room)
@@ -146,40 +214,19 @@ export default function Conversation() {
     }
   };
 
-  const [speakerNative, speakerEn] = ['🔊 Speaker', speakerOn ? '(listening)' : '(off)'];
   return (
     <div className="flex h-[100dvh] flex-col overflow-x-hidden">
       <EngineBanner />
       <ScreenHeader title="conversation" lang={uiLang}>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={speakerOn}
-            onClick={() => {
-              buzz();
-              setSpeakerOn((v) => !v);
-            }}
-            className={`min-h-12 rounded-full border-2 px-4 text-[20px] font-bold ${speakerOn ? 'border-listen bg-listen text-on-bright' : 'border-paper/40'}`}
-          >
-            {speakerNative} <span className="font-normal">{speakerEn}</span>
-          </button>
-          <label className="flex items-center gap-1 text-[18px] opacity-85">
-            They speak
-            <select
-              aria-label="They speak"
-              value={theirLang}
-              onChange={(e) => setTheirLang(e.target.value as Lang)}
-              className="min-h-12 rounded-xl border-2 border-paper/30 bg-panel px-2 text-[18px] font-bold text-paper"
-            >
-              {(['ta', 'en', 'hi'] as Lang[]).map((l) => (
-                <option key={l} value={l}>
-                  {LANG_NAMES[l]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <CallControls
+          speakerOn={speakerOn}
+          onToggleSpeaker={() => {
+            buzz();
+            setSpeakerOn((v) => !v);
+          }}
+          theirLang={theirLang}
+          onTheirLang={setTheirLang}
+        />
       </ScreenHeader>
 
       <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" aria-live="polite">
@@ -191,15 +238,7 @@ export default function Conversation() {
         )}
         {micError && <MicHelp error={micError} lang={uiLang} onRetry={onReply} onTiles={() => go('tiles')} />}
         {turns.map((x) => (
-          <div
-            key={x.key}
-            className={`max-w-[92%] rounded-3xl px-5 py-3 [overflow-wrap:break-word] ${x.who === 'me' ? 'self-end bg-accent text-on-bright' : 'self-start border-2 border-paper/30 bg-panel'}`}
-          >
-            <p className="text-[16px] font-bold uppercase opacity-70">{x.who === 'me' ? profile.name : 'Them'}</p>
-            <p className="text-[30px] font-bold leading-tight">{x.translation ?? x.text}</p>
-            {x.translation && <p className="text-[20px] opacity-80">{x.text}</p>}
-            {x.heard && <p className="text-[18px] opacity-70">Heard: “{x.heard}”</p>}
-          </div>
+          <TurnBubble key={x.key} turn={x} speakerName={profile.name} />
         ))}
         {turns.length > 0 && (
           <button type="button" className="min-h-12 self-center text-[20px] underline opacity-80" onClick={() => void share()}>
@@ -209,17 +248,7 @@ export default function Conversation() {
         <div ref={end} />
       </main>
 
-      <footer className="shrink-0 px-4 pb-4 pt-2">
-        {note && <p className="mb-2 text-center text-[20px] opacity-85">{note}</p>}
-        <BigButton
-          variant={replying ? 'danger' : 'primary'}
-          className="min-h-28 w-full text-[34px]"
-          disabled={reply.state === 'processing' || (busy && !replying)}
-          onClick={onReply}
-        >
-          {replying ? '⏹ Done' : busy ? '…' : '🎤 Reply'}
-        </BigButton>
-      </footer>
+      <ReplyFooter note={note} replying={replying} busy={busy} processing={reply.state === 'processing'} onReply={onReply} />
       <Toast text={toast} onDone={() => setToast(null)} />
     </div>
   );

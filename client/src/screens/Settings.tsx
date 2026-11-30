@@ -1,13 +1,13 @@
 /** Caregiver settings: speaker (edit / switch / add / delete), phrases, listening, voice check, about. */
 import { useEffect, useState } from 'react';
-import { api, type Lang, type Profile } from '../api';
+import { api, type Health, type Lang, type Profile } from '../api';
 import { loadVoices, speak, voicesAvailable } from '../audio/tts';
 import { BigButton } from '../components/BigButton';
 import { EngineBanner } from '../components/EngineBanner';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { buzz } from '../haptics';
 import { LANG_NAMES } from '../i18n';
-import { useApp } from '../state';
+import { useApp, type Screen, type Settings as AppSettings } from '../state';
 
 const SAMPLE: Record<Lang, string> = { ta: 'தண்ணி வேணும்', hi: 'पानी चाहिए', en: 'I want water' };
 const card = 'flex flex-col gap-3 rounded-3xl bg-panel p-5';
@@ -31,6 +31,139 @@ function Toggle({ label, help, on, onChange }: { label: string; help: string; on
       <span className="text-[28px] font-extrabold">{on ? 'ON' : 'OFF'}</span>
     </button>
   );
+}
+
+function LookSection({ settings, updateSettings }: { settings: AppSettings; updateSettings: (p: Partial<AppSettings>) => void }) {
+  return (
+    <section className={card} aria-label="Look">
+      <h2 className="text-[28px] font-bold">Look</h2>
+      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-2">
+        {(['dark', 'light'] as const).map((th) => (
+          <button
+            key={th}
+            type="button"
+            role="radio"
+            aria-checked={settings.theme === th}
+            onClick={() => {
+              buzz();
+              updateSettings({ theme: th });
+            }}
+            className={`min-h-20 rounded-2xl border-2 px-3 text-[26px] font-bold ${settings.theme === th ? 'border-accent bg-accent text-on-bright' : 'border-paper/40'}`}
+          >
+            {th === 'dark' ? '🌙 Dark' : '☀️ Light'}
+          </button>
+        ))}
+      </div>
+      <span className="text-[22px] opacity-80">Text size</span>
+      <div role="radiogroup" aria-label="Text size" className="grid grid-cols-3 gap-2">
+        {([1, 1.15, 1.3] as const).map((z, i) => (
+          <button
+            key={z}
+            type="button"
+            role="radio"
+            aria-checked={settings.textScale === z}
+            aria-label={['Normal', 'Large', 'Largest'][i]}
+            onClick={() => {
+              buzz();
+              updateSettings({ textScale: z });
+            }}
+            className={`min-h-20 rounded-2xl border-2 font-bold ${settings.textScale === z ? 'border-accent bg-accent text-on-bright' : 'border-paper/40'}`}
+            style={{ fontSize: `${22 + i * 6}px` }}
+          >
+            A{'+'.repeat(i)}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ListeningSection({ settings, updateSettings }: { settings: AppSettings; updateSettings: (p: Partial<AppSettings>) => void }) {
+  return (
+    <section className={card} aria-label="Listening">
+      <h2 className="text-[28px] font-bold">Listening</h2>
+      <Toggle
+        label="Auto-listen"
+        help="Start listening as soon as the speaker talks — no tap needed. Paused while resting."
+        on={settings.autoListen}
+        onChange={(v) => updateSettings({ autoListen: v })}
+      />
+      <Toggle
+        label="Switch language automatically (experimental)"
+        help="Change the app's language from what it hears. Off by default: speech detection often mistakes accented Tamil for English. The selector in the top-right corner always works."
+        on={settings.autoLanguage}
+        onChange={(v) => updateSettings({ autoLanguage: v })}
+      />
+      <Toggle
+        label="Meal & medicine reminders"
+        help="At each routine time, say it and ask “Taken? / Later / Skip”. Only while the app is open."
+        on={settings.reminders}
+        onChange={(v) => updateSettings({ reminders: v })}
+      />
+      <Toggle
+        label="Show “How it decided”"
+        help="Open the explanation under every result: what was heard, scores, learning."
+        on={settings.showReasoning}
+        onChange={(v) => updateSettings({ showReasoning: v })}
+      />
+    </section>
+  );
+}
+
+function VoiceSection({ health, voices }: { health: Health | null; voices: Record<Lang, boolean> | null }) {
+  return (
+    <section className={card} aria-label="Voice">
+      <h2 className="text-[28px] font-bold">Voice on this device</h2>
+      {health?.engines.tts === 'sarvam' && (
+        <p className="text-[22px]">Using the cloud voice (Sarvam); the built-in voices are the fallback.</p>
+      )}
+      {health?.engines.tts === 'piper' && (
+        <p className="text-[22px]">Built-in voices (Piper, offline): Tamil, Hindi and English. No internet or key needed.</p>
+      )}
+      {(['ta', 'hi', 'en'] as Lang[]).map((l) => (
+        <div key={l} className="flex items-center gap-3">
+          <span className="min-w-0 flex-1 text-[24px]">
+            {LANG_NAMES[l]} — {voiceStatus(health, voices, l)}
+          </span>
+          <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => void speak(SAMPLE[l], l)}>
+            ▶ Test
+          </BigButton>
+        </div>
+      ))}
+      {health?.engines.tts === 'browser' && voices && !voices.ta && (
+        <p className="text-[20px] opacity-80">
+          To hear Tamil, install a Tamil text-to-speech voice in the phone’s settings (e.g. Google Text-to-speech → Tamil), or add a Sarvam
+          key.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function AboutSection({ health, go }: { health: Health | null; go: (s: Screen) => void }) {
+  return (
+    <section className={card} aria-label="About">
+      <h2 className="text-[28px] font-bold">About</h2>
+      <p className="text-[22px]">
+        Speech: {health?.models?.stt ?? '…'} · Meaning: {health?.models?.decoder ?? '…'} · Voice: {health?.models?.tts ?? '…'} · Alerts:{' '}
+        {health?.alerts === 'sms' ? 'SMS' : 'WhatsApp link'}
+      </p>
+      <p className="text-[20px] opacity-80">
+        Privacy: with no cloud keys, speech is transcribed on this Vispr Flow server and nothing leaves it. Version {health?.version ?? '…'}
+        .
+      </p>
+      <BigButton variant="secondary" className="text-[24px]" onClick={() => go('dev-stt')}>
+        🔬 Speech test page
+      </BigButton>
+    </section>
+  );
+}
+
+/** One voice line: the server voice, or whether this device has a browser voice for the language. */
+function voiceStatus(health: Health | null, voices: Record<Lang, boolean> | null, l: Lang): string {
+  if (health && health.engines.tts !== 'browser') return 'built-in voice ✓';
+  if (voices === null) return 'checking…';
+  return voices[l] ? 'voice available' : 'no voice installed';
 }
 
 export default function Settings() {
@@ -139,107 +272,11 @@ export default function Settings() {
           )}
         </section>
 
-        <section className={card} aria-label="Look">
-          <h2 className="text-[28px] font-bold">Look</h2>
-          <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-2">
-            {(['dark', 'light'] as const).map((th) => (
-              <button
-                key={th}
-                type="button"
-                role="radio"
-                aria-checked={settings.theme === th}
-                onClick={() => {
-                  buzz();
-                  updateSettings({ theme: th });
-                }}
-                className={`min-h-20 rounded-2xl border-2 px-3 text-[26px] font-bold ${settings.theme === th ? 'border-accent bg-accent text-on-bright' : 'border-paper/40'}`}
-              >
-                {th === 'dark' ? '🌙 Dark' : '☀️ Light'}
-              </button>
-            ))}
-          </div>
-          <span className="text-[22px] opacity-80">Text size</span>
-          <div role="radiogroup" aria-label="Text size" className="grid grid-cols-3 gap-2">
-            {([1, 1.15, 1.3] as const).map((z, i) => (
-              <button
-                key={z}
-                type="button"
-                role="radio"
-                aria-checked={settings.textScale === z}
-                aria-label={['Normal', 'Large', 'Largest'][i]}
-                onClick={() => {
-                  buzz();
-                  updateSettings({ textScale: z });
-                }}
-                className={`min-h-20 rounded-2xl border-2 font-bold ${settings.textScale === z ? 'border-accent bg-accent text-on-bright' : 'border-paper/40'}`}
-                style={{ fontSize: `${22 + i * 6}px` }}
-              >
-                A{'+'.repeat(i)}
-              </button>
-            ))}
-          </div>
-        </section>
+        <LookSection settings={settings} updateSettings={updateSettings} />
 
-        <section className={card} aria-label="Listening">
-          <h2 className="text-[28px] font-bold">Listening</h2>
-          <Toggle
-            label="Auto-listen"
-            help="Start listening as soon as the speaker talks — no tap needed. Paused while resting."
-            on={settings.autoListen}
-            onChange={(v) => updateSettings({ autoListen: v })}
-          />
-          <Toggle
-            label="Switch language automatically (experimental)"
-            help="Change the app's language from what it hears. Off by default: speech detection often mistakes accented Tamil for English. The selector in the top-right corner always works."
-            on={settings.autoLanguage}
-            onChange={(v) => updateSettings({ autoLanguage: v })}
-          />
-          <Toggle
-            label="Meal & medicine reminders"
-            help="At each routine time, say it and ask “Taken? / Later / Skip”. Only while the app is open."
-            on={settings.reminders}
-            onChange={(v) => updateSettings({ reminders: v })}
-          />
-          <Toggle
-            label="Show “How it decided”"
-            help="Open the explanation under every result: what was heard, scores, learning."
-            on={settings.showReasoning}
-            onChange={(v) => updateSettings({ showReasoning: v })}
-          />
-        </section>
+        <ListeningSection settings={settings} updateSettings={updateSettings} />
 
-        <section className={card} aria-label="Voice">
-          <h2 className="text-[28px] font-bold">Voice on this device</h2>
-          {health?.engines.tts === 'sarvam' && (
-            <p className="text-[22px]">Using the cloud voice (Sarvam); the built-in voices are the fallback.</p>
-          )}
-          {health?.engines.tts === 'piper' && (
-            <p className="text-[22px]">Built-in voices (Piper, offline): Tamil, Hindi and English. No internet or key needed.</p>
-          )}
-          {(['ta', 'hi', 'en'] as Lang[]).map((l) => (
-            <div key={l} className="flex items-center gap-3">
-              <span className="min-w-0 flex-1 text-[24px]">
-                {LANG_NAMES[l]} —{' '}
-                {health && health.engines.tts !== 'browser'
-                  ? 'built-in voice ✓'
-                  : voices === null
-                    ? 'checking…'
-                    : voices[l]
-                      ? 'voice available'
-                      : 'no voice installed'}
-              </span>
-              <BigButton variant="secondary" className="shrink-0 px-5 text-[24px]" onClick={() => void speak(SAMPLE[l], l)}>
-                ▶ Test
-              </BigButton>
-            </div>
-          ))}
-          {health?.engines.tts === 'browser' && voices && !voices.ta && (
-            <p className="text-[20px] opacity-80">
-              To hear Tamil, install a Tamil text-to-speech voice in the phone’s settings (e.g. Google Text-to-speech → Tamil), or add a
-              Sarvam key.
-            </p>
-          )}
-        </section>
+        <VoiceSection health={health} voices={voices} />
 
         <section className={card} aria-label="Backup">
           <h2 className="text-[28px] font-bold">Backup</h2>
@@ -270,20 +307,7 @@ export default function Settings() {
           {restored && <p className="text-[22px] font-bold">{restored}</p>}
         </section>
 
-        <section className={card} aria-label="About">
-          <h2 className="text-[28px] font-bold">About</h2>
-          <p className="text-[22px]">
-            Speech: {health?.models?.stt ?? '…'} · Meaning: {health?.models?.decoder ?? '…'} · Voice: {health?.models?.tts ?? '…'} · Alerts:{' '}
-            {health?.alerts === 'sms' ? 'SMS' : 'WhatsApp link'}
-          </p>
-          <p className="text-[20px] opacity-80">
-            Privacy: with no cloud keys, speech is transcribed on this Vispr Flow server and nothing leaves it. Version{' '}
-            {health?.version ?? '…'}.
-          </p>
-          <BigButton variant="secondary" className="text-[24px]" onClick={() => go('dev-stt')}>
-            🔬 Speech test page
-          </BigButton>
-        </section>
+        <AboutSection health={health} go={go} />
       </main>
     </div>
   );

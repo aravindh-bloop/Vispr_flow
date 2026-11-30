@@ -264,3 +264,21 @@ export function summaryText(s: TriageState, o: { name: string; at: Date; lang: L
   const end = L === 'hi' ? '।' : '.';
   return `${first}${end} ${(o.emergency ? PHRASES.yes : PHRASES.no)[L](o.name)}`;
 }
+
+/** A spoken answer to the current question → the state change, or null when it wasn't understood. */
+export function answerFromSpeech(step: Step, text: string): Partial<TriageState> | null {
+  if (step === 'where') {
+    const area = parseArea(text);
+    return area ? { area } : null;
+  }
+  if (step === 'level') {
+    const level = parseLevel(text);
+    return level === null ? null : { level };
+  }
+  if (step === 'worse' || step === 'redflags') {
+    const yn = parseYesNo(text);
+    if (yn === null) return null;
+    return step === 'worse' ? { worse: yn } : { redFlag: yn };
+  }
+  return null;
+}
