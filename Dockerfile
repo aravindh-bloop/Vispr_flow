@@ -55,11 +55,14 @@ RUN apt-get update \
      || echo "WARN: Piper install failed; the app will use browser voices")
 COPY server/piper server/piper
 
-# Writable for any user: hosts like Hugging Face Spaces run the container as uid 1000, not root.
+# Run as the image's unprivileged "node" user (uid 1000, also what Hugging Face Spaces uses).
+# /data is owned by it; still group/world-writable for hosts that pick another uid.
 RUN mkdir -p /data \
+ && chown -R node:node /data /app \
  && chmod 777 /data
+USER node
 VOLUME ["/data"]
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD node -e "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "server/dist/index.js"]

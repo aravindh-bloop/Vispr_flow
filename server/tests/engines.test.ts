@@ -22,7 +22,7 @@ import { engineStatus, resetStatus } from '../src/engines/status';
 import { generateJson } from '../src/llm/client';
 import { metrics, resetMetrics } from '../src/metrics';
 import { transcribe } from '../src/stt/index';
-import { speakText } from '../src/tts/index';
+import { speakText, ttsCache } from '../src/tts/index';
 import { sendSms } from '../src/emergency';
 import { understand } from '../src/understand';
 import type { LlmDecoder } from '../src/decoder/llm';
@@ -47,6 +47,7 @@ const savedEngines = { ...engines };
 beforeEach(() => {
   resetStatus();
   resetMetrics();
+  ttsCache.clear();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -314,5 +315,36 @@ describe('parity: local and cloud pipelines return the same schema and routes', 
     const cloud = await transcribe(WAV, CTX);
     expect(keysOf(cloud)).toEqual(keysOf(local));
     expect(cloud.text).toBe(local.text);
+  });
+});
+
+describe('TTS cache', () => {
+  it('LRU: repeated phrases are served from memory, oldest entry evicted', async () => {
+    const { LruCache } = await import('../src/tts/cache');
+    const c = new LruCache<number>(2);
+    c.set('a', 1);
+    c.set('b', 2);
+    expect(c.get('a')).toBe(1); // a is now most recent
+    c.set('c', 3); // evicts b
+    expect(c.get('b')).toBeUndefined();
+    expect([c.get('a'), c.get('c'), c.size]).toEqual([1, 3, 2]);
+    expect(new LruCache<number>(0).size).toBe(0);
+  });
+  it('speakText: the second request for the same phrase does not re-synthesise; fallbacks are not cached', async () => {
+    const piper = (await import('../src/tts/piper')).synthesizePiper as unknown as ReturnType<typeof vi.fn>;
+    ttsCache.clear();
+    engines.tts = 'piper';
+    piper.mockClear();
+    expect((await speakText('I want water', 'en')).cached).toBeUndefined();
+    expect((await speakText('I want water', 'en')).cached).toBe(true);
+    expect(piper).toHaveBeenCalledTimes(1);
+    Object.assign(config, { sarvamApiKey: 's-key' });
+    engines.tts = 'sarvam';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({}, 500)),
+    );
+    await speakText('hello there', 'en');
+    expect((await speakText('hello there', 'en')).fellBack).toBe(true); // not served from cache
   });
 });

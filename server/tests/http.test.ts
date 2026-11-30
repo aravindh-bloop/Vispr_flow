@@ -171,7 +171,8 @@ describe('central error handler', () => {
   it('500: generic message + request ID, never the stack or internal detail', async () => {
     piper.fail = true;
     try {
-      const r = await post('/api/tts', { text: 'hello', lang: 'en' });
+      // A phrase nobody asked for before (a cached one would be served without the failing engine).
+      const r = await post('/api/tts', { text: 'trigger a server fault', lang: 'en' });
       expect(r.status).toBe(500);
       const raw = await r.text();
       const j = JSON.parse(raw) as { error: string; requestId: string };

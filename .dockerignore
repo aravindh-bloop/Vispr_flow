@@ -1,7 +1,24 @@
+# Keep the build context small and secrets out of the image.
 **/node_modules
 **/dist
+**/coverage
 .env
+.env.*
+!.env.example
 .git
+.github
+.gitignore
 data
 models
 *.db
+*.db-*
+docs
+**/tests
+**/*.test.ts
+**/*.test.tsx
+client/src/test
+*.md
+!README.md
+.prettierrc.json
+.prettierignore
+eslint.config.js

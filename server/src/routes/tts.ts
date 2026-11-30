@@ -25,9 +25,13 @@ ttsRouter.post('/tts', limits.tts, async (req, res, next) => {
   const rate = b.rate ?? 1;
   const started = Date.now();
   try {
-    const { wav, engine } = await speakText(text, lang, rate);
-    log.info('tts', { engine, lang, chars: text.length, ms: Date.now() - started });
-    res.set('X-TTS-Engine', engine).type('audio/wav').send(wav);
+    const { wav, engine, cached } = await speakText(text, lang, rate);
+    log.info('tts', { engine, lang, chars: text.length, ms: Date.now() - started, cached: Boolean(cached) });
+    res
+      .set('X-TTS-Engine', engine)
+      .set('X-TTS-Cache', cached ? 'hit' : 'miss')
+      .type('audio/wav')
+      .send(wav);
   } catch (err) {
     if (err instanceof TtsError) return res.status(err.status).json({ ok: false, error: 'tts_unavailable', detail: err.message });
     next(err);

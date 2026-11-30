@@ -14,7 +14,8 @@
     "fetch-voices": "tsx scripts/fetch-voices.ts",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "load-test": "tsx scripts/load-test.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.5.0",

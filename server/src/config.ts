@@ -170,9 +170,9 @@ export const config = {
   trustProxy: read('TRUST_PROXY', Str),
   /** Requests per minute per IP. Normal use is far below these. */
   rateLimits: {
-    speech: read('RATE_LIMIT_SPEECH_PER_MIN', int(1, 10_000)) ?? 60,
-    alert: read('RATE_LIMIT_ALERT_PER_MIN', int(1, 1000)) ?? 5,
-    setup: read('RATE_LIMIT_SETUP_PER_MIN', int(1, 1000)) ?? 20,
+    speech: read('RATE_LIMIT_SPEECH_PER_MIN', int(1, 1_000_000)) ?? 60,
+    alert: read('RATE_LIMIT_ALERT_PER_MIN', int(1, 1_000_000)) ?? 5,
+    setup: read('RATE_LIMIT_SETUP_PER_MIN', int(1, 1_000_000)) ?? 20,
   },
   /** Largest accepted audio upload (16 kHz mono PCM16: 5 MB ≈ 2.7 minutes). */
   maxAudioBytes: (read('MAX_AUDIO_MB', int(1, 25)) ?? 5) * 1024 * 1024,
