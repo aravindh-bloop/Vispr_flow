@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^3.5.0",
-    "@sentry/node": "^10.78.0",
+    "@sentry/node": "^11.23.0",
     "better-sqlite3": "^11.8.0",
     "express": "^4.21.2",
     "express-rate-limit": "^8.7.5",
