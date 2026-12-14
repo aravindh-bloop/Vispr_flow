@@ -22,7 +22,7 @@
     "@sentry/node": "^10.78.0",
     "better-sqlite3": "^11.8.0",
     "express": "^4.21.2",
-    "express-rate-limit": "^8.7.5",
+    "express-rate-limit": "^8.7.6",
     "helmet": "^8.3.0",
     "multer": "^2.0.0",
     "zod": "^4.6.7"
